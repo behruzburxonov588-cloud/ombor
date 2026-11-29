@@ -8,6 +8,7 @@ import { VersionCards } from '../components/VersionCards'
 import { Icon } from '../components/Icon'
 import { reqText } from '../components/RequestBox'
 import { useToast } from '../components/Toast'
+import { Picker } from '../components/Picker'
 import { useSession } from '../session'
 
 type Tab = 'shops' | 'requests' | 'codes'
@@ -80,7 +81,7 @@ export function Admin() {
         {tab === 'shops' && <>
           <div className="head"><h1>Do'konlar</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
-              <select className="fld" style={{ width: 120 }} value={months} onChange={(e) => setMonths(+e.target.value)} aria-label="Kod muddati">{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} oy</option>)}</select>
+              <span style={{ width: 130 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))} /></span>
               <button className="btn" onClick={makeCode}><Icon name="plus" size={18} />Yangi do'kon uchun kod</button>
             </div>
           </div>
@@ -130,7 +131,7 @@ export function Admin() {
         {tab === 'codes' && <>
           <div className="head"><h1>Aktivatsiya kodlari</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
-              <select className="fld" style={{ width: 120 }} value={months} onChange={(e) => setMonths(+e.target.value)} aria-label="Kod muddati">{[1, 3, 6, 12].map((m) => <option key={m} value={m}>{m} oy</option>)}</select>
+              <span style={{ width: 130 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))} /></span>
               <button className="btn" onClick={makeCode}><Icon name="plus" size={18} />Kod yaratish</button>
             </div>
           </div>

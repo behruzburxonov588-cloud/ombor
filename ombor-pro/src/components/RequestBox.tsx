@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { api, errText } from '../lib/api'
 import type { ShopRequest } from '../lib/types'
 import { dateOf } from '../lib/format'
+import { Picker } from './Picker'
 import { Icon } from './Icon'
 
 const ST: Record<string, [string, string]> = { pending: ['Kutilmoqda', 'warn'], approved: ['Tasdiqlandi', 'ok'], rejected: ['Rad etildi', 'bad'] }
@@ -30,7 +31,7 @@ export function RequestBox({ shopId, kinds = ['device', 'extend'], onSent }: { s
           <b style={{ fontSize: 17 }}>Qo'shimcha qurilma</b>
           <div className="num" style={{ fontSize: 26, fontWeight: 800, color: 'var(--blue)' }}>{2 * dev}$ <span className="muted" style={{ fontSize: 15 }}>/ oy</span></div>
           <div className="row" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
-            <select className="fld" style={{ width: 110 }} value={dev} onChange={(e) => setDev(+e.target.value)} aria-label="Nechta qurilma">{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n} ta</option>)}</select>
+            <span style={{ width: 120 }}><Picker ariaLabel="Nechta qurilma" title="Nechta qurilma" value={String(dev)} onChange={(v) => setDev(+v)} options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: n + ' ta' }))} /></span>
             <button className="btn" style={{ flex: 1 }} disabled={pending('device')} onClick={() => send('device', dev)}>{pending('device') ? 'Kutilmoqda…' : "So'rash"}</button>
           </div>
         </div>}
@@ -38,7 +39,7 @@ export function RequestBox({ shopId, kinds = ['device', 'extend'], onSent }: { s
           <b style={{ fontSize: 17 }}>Muddatni uzaytirish</b>
           <div className="muted" style={{ fontSize: 14 }}>To'lovni admin bilan kelishasiz, u tasdiqlaydi.</div>
           <div className="row" style={{ alignItems: 'center', flexWrap: 'nowrap', marginTop: 'auto' }}>
-            <select className="fld" style={{ width: 110 }} value={months} onChange={(e) => setMonths(+e.target.value)} aria-label="Necha oy">{[1, 3, 6, 12].map((n) => <option key={n} value={n}>{n} oy</option>)}</select>
+            <span style={{ width: 120 }}><Picker ariaLabel="Necha oy" title="Necha oy" value={String(months)} onChange={(v) => setMonths(+v)} options={[1, 3, 6, 12].map((n) => ({ value: String(n), label: n + ' oy' }))} /></span>
             <button className="btn sec" style={{ flex: 1 }} disabled={pending('extend')} onClick={() => send('extend', months)}>{pending('extend') ? 'Kutilmoqda…' : "So'rash"}</button>
           </div>
         </div>}

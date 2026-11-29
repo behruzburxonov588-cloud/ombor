@@ -1,9 +1,10 @@
 // Namuna rejimi: Supabase ulanmaguncha ilova shu brauzerning xotirasida ishlaydi.
 import type { Api } from './api'
-import type { Contact, Device, Expense, Member, Product, Sale, Shop, StockLog, ShopRequest, User } from './types'
+import type { Contact, Installment, Device, Expense, Member, Product, Sale, Shop, StockLog, ShopRequest, User } from './types'
 import { phoneDigits } from './format'
 
 interface Db {
+  installments?: (Installment & { shop_id: string })[]
   users: (User & { password: string })[]
   session: string | null
   shops: Shop[]
@@ -12,7 +13,7 @@ interface Db {
   contacts: (Contact & { shop_id: string })[]
   sales: (Sale & { shop_id: string; contact_id: string | null })[]
   payments: { shop_id: string; contact_id: string; amount: number; method: string; at: string }[]
-  receipts: { shop_id: string; supplier_id: string | null; total: number; paid: number; at: string }[]
+  receipts: { shop_id: string; supplier_id: string | null; total: number; paid: number; at: string; items?: { id: string; product_id: string; name: string; unit: string; qty: number; buy_price: number }[] }[]
   devices: (Device & { shop_id: string })[]
   logs?: (StockLog & { shop_id: string; product_id: string })[]
   expenses?: (Expense & { shop_id: string })[]
@@ -29,20 +30,39 @@ function seed(): Db {
   return { users: [], session: null, shops: [], members: [], products: [], contacts: [], sales: [], payments: [], receipts: [], devices: [], nextNo: {} }
 }
 
-function demoProducts(shopId: string): (Product & { shop_id: string })[] {
+function demoProducts(shopId: string, type: string): (Product & { shop_id: string })[] {
   const P = (name: string, unit: string, buy: number, sell: number, stock: number, extra: Partial<Product> = {}) => ({
     id: id(), shop_id: shopId, name, barcode: null, category: null, unit, is_weighed: unit === 'kg',
-    buy_price: buy, sell_price: sell, stock, min_stock: unit === 'kg' ? 10 : 3, photo_url: null, size: null, color: null, ...extra,
+    buy_price: buy, sell_price: sell, stock, min_stock: unit === 'kg' ? 10 : 3, photo_url: null, size: null, color: null, attrs: {}, expires_on: null, ...extra,
   })
+  // Namuna tovarlar do'kon turiga mos
+  if (type === 'tel') return [
+    P('Samsung Galaxy A15', 'dona', 1650000, 1890000, 4, { size: '4/128', color: 'qora', category: 'telefon', attrs: { kafolat: '12', holat: 'Yangi', usd_buy: '128', usd_sell: '148' } }),
+    P('Samsung Galaxy A15', 'dona', 1900000, 2190000, 2, { size: '6/128', color: 'qora', category: 'telefon', attrs: { kafolat: '12', holat: 'Yangi', usd_buy: '148', usd_sell: '169' } }),
+    P('Redmi Note 13', 'dona', 2300000, 2650000, 3, { size: '8/256', color: "ko'k", category: 'telefon', attrs: { kafolat: '12', holat: 'Yangi', usd_buy: '179', usd_sell: '205' } }),
+    P('iPhone 13', 'dona', 6200000, 6900000, 1, { size: '128 GB', color: 'oq', category: 'telefon', attrs: { kafolat: '6', holat: 'B/u', imei: '356789104512378', usd_buy: '480', usd_sell: '535' } }),
+    P('Zaryadlovchi 25W Type-C', 'dona', 65000, 120000, 18, { category: 'aks', barcode: '4780098700011', attrs: { kafolat: '3' } }),
+    P('Kabel Type-C 1 m', 'dona', 15000, 35000, 40, { category: 'aks', barcode: '4780098700028' }),
+    P('AirPods Pro 2 (kopiya)', 'dona', 180000, 290000, 7, { category: 'quloq' }),
+    P("iPhone 13 g'ilofi", 'dona', 20000, 50000, 2, { category: 'chexol' }),
+    P('Himoya oynasi 9D', 'dona', 8000, 30000, 55, { category: 'chexol' }),
+  ]
+  if (type === 'oziq') return [
+    P('Guruch Lazer', 'kg', 14000, 17500, 250, { category: 'bakaleya' }),
+    P('Kartoshka', 'kg', 3500, 5000, 300, { category: 'meva' }),
+    P('Pomidor', 'kg', 10000, 14000, 64, { category: 'meva' }),
+    P('Shakar', 'kg', 11000, 13500, 500, { category: 'bakaleya' }),
+    P("Kungaboqar yog'i 1 l", 'dona', 19000, 23000, 60, { barcode: '4780098765432', category: 'bakaleya' }),
+    P('Qatiq 1 l', 'dona', 9000, 12000, 20, { category: 'sut', expires_on: new Date(Date.now() + 4 * 86400000).toISOString().slice(0, 10) }),
+    P('Coca-Cola 1,5 l', 'dona', 10500, 14000, 48, { barcode: '4870001234567', category: 'ichimlik', expires_on: new Date(Date.now() + 200 * 86400000).toISOString().slice(0, 10) }),
+  ]
   return [
-    P("Erkaklar ko'ylagi Oxford", 'dona', 165000, 289000, 2, { size: 'L', color: 'oq', barcode: '4780012345671' }),
-    P('Paxta futbolka', 'dona', 45000, 89000, 42, { size: 'M', color: 'qora', barcode: '4780012345695' }),
-    P('Klassik shim', 'dona', 170000, 310000, 11, { size: '32' }),
-    P('Guruch Lazer', 'kg', 14000, 17500, 250),
-    P('Kartoshka', 'kg', 3500, 5000, 300),
-    P('Pomidor', 'kg', 10000, 14000, 64),
-    P('Shakar', 'kg', 11000, 13500, 500),
-    P("Kungaboqar yog'i 1 l", 'dona', 19000, 23000, 60, { barcode: '4780098765432' }),
+    P("Erkaklar ko'ylagi Oxford", 'dona', 165000, 289000, 2, { size: 'L', color: 'oq', barcode: '4780012345671', category: 'erkak' }),
+    P('Paxta futbolka', 'dona', 45000, 89000, 42, { size: 'M', color: 'qora', barcode: '4780012345695', category: 'erkak' }),
+    P('Klassik shim', 'dona', 170000, 310000, 11, { size: '50', category: 'erkak' }),
+    P("Ayollar ko'ylagi", 'dona', 120000, 230000, 6, { size: 'S', color: 'qizil', category: 'ayol' }),
+    P('Krossovka', 'juft', 250000, 420000, 5, { size: '42', color: 'oq', category: 'poyabzal' }),
+    P('Charm kamar', 'dona', 40000, 85000, 9, { category: 'aks' }),
   ]
 }
 
@@ -88,7 +108,8 @@ export function createLocalApi(): Api {
         paid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), blocked: false, receipt_footer: 'Xaridingiz uchun rahmat!' }
       db.shops.push(shop)
       db.members.push({ shop_id: shop.id, user_id: u.id, role: 'owner', full_name: ownerName, phone, active: true })
-      db.products.push(...demoProducts(shop.id))
+      db.products.push(...demoProducts(shop.id, type))
+      if (type === 'tel') { shop.usd_rate = 12850; for (const p of db.products.filter((x) => x.shop_id === shop.id)) { const us = Number(p.attrs?.usd_sell) || 0, ub = Number(p.attrs?.usd_buy) || 0; if (us) p.sell_price = Math.ceil(us * 12850 / 1000) * 1000; if (ub) p.buy_price = Math.round(ub * 12850) } }
       db.contacts.push(
         { id: id(), shop_id: shop.id, kind: 'customer', name: 'Aziza Rahimova', phone: '+998903112245', balance: 450000 },
         { id: id(), shop_id: shop.id, kind: 'supplier', name: 'Tekstil Savdo MChJ', phone: '+998712004567', balance: 1200000 },
@@ -96,6 +117,17 @@ export function createLocalApi(): Api {
       save(); emit()
     },
     async updateShop(shopId, patch) { const s = db.shops.find((x) => x.id === shopId); if (s) Object.assign(s, patch); save() },
+    async setUsdRate(shopId, rate) {
+      const s = db.shops.find((x) => x.id === shopId); if (s) s.usd_rate = rate
+      let n = 0
+      if (rate > 0) for (const p of db.products.filter((x) => x.shop_id === shopId)) {
+        const us = Number(p.attrs?.usd_sell) || 0, ub = Number(p.attrs?.usd_buy) || 0
+        if (us) p.sell_price = Math.ceil((us * rate) / 1000) * 1000
+        if (ub) p.buy_price = Math.round(ub * rate)
+        if (us || ub) n++
+      }
+      save(); emit(); return n
+    },
     async registerDevice(shopId, k, name) {
       const ex = db.devices.find((d) => d.shop_id === shopId && d.device_key === k)
       if (ex) { ex.last_seen = now(); save(); return 'ok' }
@@ -130,21 +162,27 @@ export function createLocalApi(): Api {
     },
     async receive(shopId, rows, supplierId, paid) {
       let total = 0
+      const items: { id: string; product_id: string; name: string; unit: string; qty: number; buy_price: number }[] = []
       for (const r of rows) {
         let p = r.product_id ? db.products.find((x) => x.id === r.product_id) : undefined
         if (!p) {
-          p = { id: id(), shop_id: shopId, name: r.name, barcode: r.barcode || null, category: null, unit: r.unit, is_weighed: r.unit === 'kg',
-            buy_price: r.buy, sell_price: r.sell, stock: 0, min_stock: 0, photo_url: r.photo_url ?? null, size: r.size || null, color: r.color || null }
+          p = { id: id(), shop_id: shopId, name: r.name, barcode: r.barcode || null, category: r.category || null, unit: r.unit, is_weighed: r.unit === 'kg',
+            buy_price: r.buy, sell_price: r.sell, stock: 0, min_stock: 0, photo_url: r.photo_url ?? null, size: r.size || null, color: r.color || null,
+            attrs: r.attrs ?? {}, expires_on: r.expires_on || null }
           db.products.push(p)
         } else {
           if (r.buy) p.buy_price = r.buy
           if (r.sell) p.sell_price = r.sell
           if (r.photo_url) p.photo_url = r.photo_url
+          if (!p.category && r.category) p.category = r.category
+          if (r.attrs) p.attrs = { ...(p.attrs ?? {}), ...r.attrs }
+          if (r.expires_on) p.expires_on = !p.expires_on || p.stock <= 0 ? r.expires_on : (r.expires_on < p.expires_on ? r.expires_on : p.expires_on)
         }
         p.stock += r.qty; total += r.qty * r.buy
+        items.push({ id: id(), product_id: p.id, name: p.name + (p.size ? ' ' + p.size : ''), unit: p.unit, qty: r.qty, buy_price: r.buy })
         log(shopId, p, 'kirim', r.qty, r.buy, null)
       }
-      db.receipts.push({ shop_id: shopId, supplier_id: supplierId, total, paid, at: now() })
+      db.receipts.push({ shop_id: shopId, supplier_id: supplierId, total, paid, at: now(), items })
       if (supplierId) { const c = db.contacts.find((x) => x.id === supplierId); if (c) c.balance += total - paid }
       save()
     },
@@ -174,12 +212,16 @@ export function createLocalApi(): Api {
     async returnSale(saleId) {
       const s = db.sales.find((x) => x.id === saleId); if (!s || s.returned_at) throw new Error('Bu chek allaqachon qaytarilgan')
       for (const i of s.items) { const p = db.products.find((x) => x.shop_id === s.shop_id && x.name === i.name); if (p) { p.stock += i.qty; log(s.shop_id, p, 'qaytdi', i.qty, i.price, 'Chek #' + s.number + ' qaytarildi') } }
-      if (s.pay_method === 'debt' && s.contact_id) { const c = db.contacts.find((x) => x.id === s.contact_id); if (c) c.balance -= s.total }
+      if (s.pay_method === 'debt' && s.contact_id) {
+        const c = db.contacts.find((x) => x.id === s.contact_id); const inst = (db.installments ?? []).find((x) => x.sale_id === s.id)
+        if (c) c.balance -= inst ? inst.total - inst.down - inst.paid : s.total
+        if (inst) inst.closed_at = now()
+      }
       s.returned_at = now(); save()
     },
     async receiptsList(shopId) {
       return db.receipts.filter((r) => r.shop_id === shopId).map((r, i) => ({ id: String(i), created_at: r.at, total: r.total, paid: r.paid, canceled_at: null,
-        supplier_name: db.contacts.find((c) => c.id === r.supplier_id)?.name ?? null, items: [] })).reverse()
+        supplier_name: db.contacts.find((c) => c.id === r.supplier_id)?.name ?? null, items: r.items ?? [] })).reverse()
     },
     async receiptUpdateItem() { throw new Error("Namuna rejimida kirimni tahrirlab bo'lmaydi") },
     async receiptCancel() { throw new Error("Namuna rejimida kirimni bekor qilib bo'lmaydi") },
@@ -233,7 +275,32 @@ export function createLocalApi(): Api {
     async payDebt(shopId, contactId, amount, method) {
       if (amount <= 0) throw new Error("Summa noto'g'ri")
       const c = db.contacts.find((x) => x.id === contactId); if (c) c.balance -= amount
-      db.payments.push({ shop_id: shopId, contact_id: contactId, amount, method, at: now() }); save()
+      db.payments.push({ shop_id: shopId, contact_id: contactId, amount, method, at: now() })
+      // muddatli jadvallarga eskisidan boshlab taqsimlanadi
+      let left = amount
+      for (const i of (db.installments ??= []).filter((x) => x.shop_id === shopId && x.contact_id === contactId && !x.closed_at).sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+        if (left <= 0) break
+        const take = Math.min(left, i.total - i.down - i.paid); i.paid += take; left -= take
+        if (i.paid >= i.total - i.down) i.closed_at = now()
+      }
+      save()
+    },
+    async sellInstallment(shopId, lines, contactId, down, downMethod, months, first) {
+      if (!contactId) throw new Error('Muddatli sotuvda mijozni tanlang')
+      if (months < 1 || months > 36) throw new Error("Muddat 1 oydan 36 oygacha bo'lishi kerak")
+      const total = lines.reduce((a, l) => a + Math.round(l.qty * l.price), 0)
+      if (down >= total) throw new Error("Boshlang'ich to'lov jami summadan kam bo'lishi kerak")
+      const r = await this.sell(shopId, lines, 'debt', contactId, null)
+      const sale = db.sales[db.sales.length - 1]
+      if (down > 0) { const c = db.contacts.find((x) => x.id === contactId); if (c) c.balance -= down; db.payments.push({ shop_id: shopId, contact_id: contactId, amount: down, method: downMethod, at: now() }) }
+      const rest = r.total - down, monthly = Math.ceil(rest / months / 1000) * 1000
+      ;(db.installments ??= []).push({ id: id(), shop_id: shopId, contact_id: contactId, sale_id: sale.id, sale_number: sale.number, total: r.total, down, months, monthly, start_date: first, paid: 0, created_at: now(), closed_at: null })
+      save(); return { ...r, monthly, rest }
+    },
+    async installments(shopId, contactId) {
+      return (db.installments ?? []).filter((x) => x.shop_id === shopId && (contactId ? x.contact_id === contactId : !x.closed_at))
+        .map((x) => ({ ...x, contact_name: db.contacts.find((c) => c.id === x.contact_id)?.name ?? null }))
+        .sort((a, b) => b.created_at.localeCompare(a.created_at))
     },
     async history(shopId, c) {
       const out = db.payments.filter((p) => p.shop_id === shopId && p.contact_id === c.id).map((p) => ({ at: p.at, text: "To'lov, " + (p.method === 'card' ? 'karta' : 'naqd'), amount: -p.amount }))

@@ -3,8 +3,8 @@ import { api, errText } from '../lib/api'
 import type { Expense, ProfitReport } from '../lib/types'
 import { money, parseMoney, qty } from '../lib/format'
 import { useShop } from '../session'
-import { Stat } from '../components/Stat'
 import { Icon } from '../components/Icon'
+import { Picker } from '../components/Picker'
 import { useToast } from '../components/Toast'
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'prev'
@@ -64,46 +64,53 @@ export function Profit() {
   }
 
   const byCat = exps.reduce<Record<string, number>>((a, x) => ({ ...a, [x.category]: (a[x.category] ?? 0) + x.amount }), {})
-  const net = rep?.net ?? 0
+  // Xarajat foydadan emas, savdodan ayiriladi: kassada qolgan pul = savdo − xarajat
+  const profit = rep?.profit ?? 0
   const left = (rep?.revenue ?? 0) - (rep?.expenses ?? 0)
+  const pl = PERIODS.find((x) => x[0] === period)?.[1].toLowerCase()
 
   return (
     <>
       <div className="head">
-        <div><h1>Foyda</h1><div className="muted" style={{ marginTop: 4 }}>Sotuvdan qolgan pul, xarajatlar va sof foyda</div></div>
+        <div><h1>Foyda</h1><div className="muted" style={{ marginTop: 4 }}>Savdo, undan chiqqan xarajatlar va tovardan qolgan foyda</div></div>
         <nav className="tabs sp" aria-label="Davr">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</nav>
       </div>
       {err && <div className="banner err">{err}</div>}
 
-      <section className={'hero-card' + (net < 0 ? ' neg' : '')}>
-        <div className="hc-top">
-          <div>
-            <small>Sof foyda · {PERIODS.find((x) => x[0] === period)?.[1].toLowerCase()}</small>
-            <b className="num" key={net}>{net < 0 ? '−' : net > 0 ? '+' : ''}{money(Math.abs(net))} <em>so'm</em></b>
+      <div className="pf-grid">
+        <section className={'hero-card cash' + (left < 0 ? ' neg' : '')}>
+          <div className="hc-top"><div>
+            <small>Savdodan qolgan pul · {pl}</small>
+            <b className="num" key={left}>{left < 0 ? '−' : ''}{money(Math.abs(left))} <em>so'm</em></b>
+          </div></div>
+          <div className="formula num">
+            <span><small>Savdo</small><b>{money(rep?.revenue ?? 0)}</b><em>{rep?.count ?? 0} ta chek</em></span>
+            <i>−</i>
+            <span><small>Xarajatlar</small><b>{money(rep?.expenses ?? 0)}</b><em>ijara, ish haqi…</em></span>
+            <i>=</i>
+            <span className="res"><small>Qoldi</small><b>{left < 0 ? '−' : ''}{money(Math.abs(left))}</b><em>qo'lingizda</em></span>
           </div>
-          {rep && rep.revenue > 0 && <span className="hc-pct num">{Math.round((net / rep.revenue) * 100)}% <small>savdodan</small></span>}
-        </div>
-        {rep && rep.revenue > 0 && (() => {
-          const w = (v: number) => Math.max(0, (v / rep.revenue) * 100) + '%'
-          return <>
+        </section>
+
+        <section className={'hero-card' + (profit < 0 ? ' neg' : '')}>
+          <div className="hc-top">
+            <div>
+              <small>Tovardan foyda · {pl}</small>
+              <b className="num" key={profit}>{profit < 0 ? '−' : profit > 0 ? '+' : ''}{money(Math.abs(profit))} <em>so'm</em></b>
+            </div>
+            {rep && rep.revenue > 0 && <span className="hc-pct num">{Math.round((profit / rep.revenue) * 100)}% <small>ustama</small></span>}
+          </div>
+          {rep && rep.revenue > 0 ? <>
             <div className="split" aria-label="Savdo pulining taqsimoti">
-              <i className="c" style={{ width: w(rep.cost) }} /><i className="e" style={{ width: w(rep.expenses) }} /><i className="p" style={{ width: w(Math.max(0, net)) }} />
+              <i className="c" style={{ width: Math.max(0, (rep.cost / rep.revenue) * 100) + '%' }} /><i className="p" style={{ width: Math.max(0, (profit / rep.revenue) * 100) + '%' }} />
             </div>
             <div className="split-l num">
               <span><i className="c" />Tovar kelish narxi {money(rep.cost)}</span>
-              <span><i className="e" />Xarajatlar {money(rep.expenses)}</span>
-              <span><i className="p" />Sof foyda {money(Math.max(0, net))}</span>
+              <span><i className="p" />Foyda {money(Math.max(0, profit))}</span>
             </div>
-          </>
-        })()}
-        {rep && !rep.revenue && <div className="hc-empty">Bu davrda hali sotuv yo'q. Kassada sotganingiz sari foyda shu yerda o'sib boradi.</div>}
-      </section>
-
-      {rep && <div className="stats">
-        <Stat icon="cart" label="Savdo" value={money(rep.revenue)} sub={`${rep.count} ta chek`} />
-        <Stat icon="cash" tone={rep.expenses ? 'red' : 'gold'} label="Xarajatlar" value={(rep.expenses ? '−' : '') + money(rep.expenses)} sub="ijara, ish haqi va boshqalar" />
-        <Stat icon="chart" tone="teal" label="Savdodan qolgan pul" value={(left < 0 ? '−' : '') + money(Math.abs(left))} sub="savdo − xarajat" />
-      </div>}
+          </> : <div className="hc-empty">Bu davrda hali sotuv yo'q. Sotganingiz sari foyda shu yerda o'sib boradi.</div>}
+        </section>
+      </div>
 
       <section className="card" style={{ overflow: 'hidden' }}>
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}><h2 style={{ margin: 0 }}>Qaysi tovardan qancha foyda</h2></div>
@@ -123,7 +130,7 @@ export function Profit() {
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}><h2 style={{ margin: 0 }}>Xarajatlar</h2><div className="muted" style={{ fontSize: 14, marginTop: 4 }}>Do'kon uchun ishlatilgan pulni yozing: ijara, ish haqi, svet va boshqalar</div></div>
         <form onSubmit={addExp} className="row" style={{ padding: '16px 20px', alignItems: 'flex-end', background: 'var(--blue-ll)' }}>
           <label className="lb" style={{ flex: '1 1 140px' }}>Summa<input className="fld num" inputMode="numeric" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="0" /></label>
-          <label className="lb" style={{ flex: '1 1 160px' }}>Nima uchun<select className="fld" value={f.cat} onChange={(e) => setF({ ...f, cat: e.target.value })}>{CATS.map((c) => <option key={c}>{c}</option>)}</select></label>
+          <div className="lb" style={{ flex: '1 1 160px' }}>Nima uchun<Picker value={f.cat} title="Xarajat turi" onChange={(v) => setF({ ...f, cat: v })} options={CATS.map((c) => ({ value: c, label: c }))} /></div>
           <label className="lb" style={{ flex: '2 1 200px' }}>Izoh (ixtiyoriy)<input className="fld" value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder="Masalan: noyabr ijarasi" /></label>
           <button className="btn" style={{ minHeight: 48 }} disabled={busy}><Icon name="plus" size={18} />Yozish</button>
         </form>

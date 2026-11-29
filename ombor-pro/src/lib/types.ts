@@ -16,6 +16,7 @@ export interface Shop {
   receipt_footer: string | null
   plan?: number
   admin_note?: string | null
+  usd_rate?: number   // 1 $ necha so'm (0 = dollar ishlatilmaydi)
 }
 
 export interface Membership { shop: Shop; role: Role }
@@ -34,6 +35,8 @@ export interface Product {
   photo_url: string | null
   size: string | null
   color: string | null
+  attrs?: Record<string, string>   // do'kon turiga qarab: kafolat, proba, artikul, seriya...
+  expires_on?: string | null       // yaroqlilik muddati (YYYY-MM-DD)
 }
 
 export interface Contact { id: string; kind: ContactKind; name: string; phone: string | null; balance: number }
@@ -56,6 +59,9 @@ export interface Sale {
 
 export interface ReceiveRow {
   product_id: string | null
+  category?: string | null
+  attrs?: Record<string, string>
+  expires_on?: string | null
   name: string
   unit: string
   qty: number
@@ -88,3 +94,9 @@ export interface StockLog { id: string; kind: 'kirim' | 'sotuv' | 'tuzatish' | '
 export interface Expense { id: string; amount: number; category: string; note: string | null; created_at: string }
 export interface ShopRequest { id: string; shop_id: string; shop_name?: string; owner_phone?: string | null; kind: 'device' | 'extend' | 'plan'; amount: number; note: string | null; status: 'pending' | 'approved' | 'rejected'; created_at: string }
 export interface ProductStat { id: string; name: string; unit: string; stock: number; min_stock: number; sell_price: number; buy_price: number | null; photo_url: string | null; sold: number; revenue: number; profit: number | null; last_sold: string | null; last_sold_ever: string | null }
+
+/** Muddatli to'lov jadvali: boshlang'ich to'lovdan keyin qolgani oyma-oy */
+export interface Installment {
+  id: string; contact_id: string; contact_name?: string | null; sale_id: string | null; sale_number?: number | null
+  total: number; down: number; months: number; monthly: number; start_date: string; paid: number; created_at: string; closed_at: string | null
+}

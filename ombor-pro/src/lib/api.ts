@@ -1,4 +1,4 @@
-import type {
+import type { Installment,
   AdminCode, AdminShop, ReceiptDoc, CartLine, Contact, ContactKind, Device, HistoryRow, Member, Membership, PayMethod,
   Product, ProfitReport, ReceiveRow, Sale, Shop, StockLog, Expense, ShopRequest, ProductStat, TodayStats, User,
 } from './types'
@@ -18,6 +18,7 @@ export interface Api {
   myMembership(): Promise<Membership | null>
   createShop(name: string, type: string, code: string, ownerName: string, phone: string): Promise<void>
   updateShop(shopId: string, patch: Partial<Shop>): Promise<void>
+  setUsdRate(shopId: string, rate: number): Promise<number>
   registerDevice(shopId: string, key: string, name: string): Promise<'ok' | 'limit'>
   devices(shopId: string): Promise<Device[]>
   removeDevice(id: string): Promise<void>
@@ -49,6 +50,8 @@ export interface Api {
   contacts(shopId: string, kind: ContactKind): Promise<Contact[]>
   saveContact(shopId: string, c: { id?: string; kind: ContactKind; name: string; phone: string | null }): Promise<Contact>
   payDebt(shopId: string, contactId: string, amount: number, method: 'cash' | 'card'): Promise<void>
+  sellInstallment(shopId: string, lines: CartLine[], contactId: string, down: number, downMethod: 'cash' | 'card', months: number, first: string): Promise<{ number: number; total: number; monthly: number; rest: number }>
+  installments(shopId: string, contactId?: string): Promise<Installment[]>
   history(shopId: string, contact: Contact): Promise<HistoryRow[]>
   requestMore(shopId: string, kind: 'device' | 'extend' | 'plan', amount: number, note: string | null): Promise<void>
   myRequests(shopId: string): Promise<ShopRequest[]>

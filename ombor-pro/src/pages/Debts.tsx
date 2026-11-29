@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { api, errText } from '../lib/api'
-import type { Contact, ContactKind, HistoryRow } from '../lib/types'
+import type { Contact, ContactKind, HistoryRow, Installment } from '../lib/types'
+import { planOf, dmy } from '../lib/installment'
 import { dateOf, formatPhone, initials, money, parseMoney, tint } from '../lib/format'
 import { useShop } from '../session'
 import { Icon } from '../components/Icon'
@@ -20,17 +21,39 @@ export function Debts() {
   const [amt, setAmt] = useState('')
   const [method, setMethod] = useState<'cash' | 'card'>('cash')
   const [adding, setAdding] = useState<{ name: string; phone: string } | null>(null)
+  // Muddatli to'lovlar: ochiq jadvallar (ro'yxat uchun) va tanlangan mijozning hammasi
+  const [plans, setPlans] = useState<Installment[]>([])
+  const [selPlans, setSelPlans] = useState<Installment[]>([])
+  const [onlyInst, setOnlyInst] = useState(false)
 
   const load = async (keep?: string) => {
+    api.installments(shop.id).then(setPlans).catch(() => setPlans([]))
     const l = await api.contacts(shop.id, kind)
     setList(l)
     const s = l.find((c) => c.id === keep) ?? null
     setSel(s)
   }
   useEffect(() => { load().catch((e) => toast(errText(e), 'err')); setSel(null) }, [shop.id, kind])
-  useEffect(() => { if (sel) { api.history(shop.id, sel).then(setHist).catch(() => {}); setAmt(money(Math.max(0, sel.balance))) } }, [sel?.id, sel?.balance])
+  useEffect(() => {
+    if (!sel) return
+    api.history(shop.id, sel).then(setHist).catch(() => {})
+    api.installments(shop.id, sel.id).then((ps) => {
+      setSelPlans(ps)
+      // muddatli mijozda: odatda shu oy to'lashi kerak bo'lgan summa taklif qilinadi
+      const due = ps.filter((p) => !p.closed_at).reduce((a, p) => { const x = planOf(p); return a + (x.late || x.next?.left || 0) }, 0)
+      setAmt(money(due > 0 ? Math.min(due, sel.balance) : Math.max(0, sel.balance)))
+    }).catch(() => { setSelPlans([]); setAmt(money(Math.max(0, sel.balance))) })
+  }, [sel?.id, sel?.balance])
+  const planBy = useMemo(() => {
+    const m: Record<string, { late: number; next: string | null; count: number }> = {}
+    for (const p of plans) { const x = planOf(p); const o = (m[p.contact_id] ??= { late: 0, next: null, count: 0 }); o.late += x.late; o.count++; if (x.next && (!o.next || x.next.due < o.next)) o.next = x.next.due }
+    return m
+  }, [plans])
+  const lateSum = Object.values(planBy).reduce((a, x) => a + x.late, 0)
+  const lateCount = Object.values(planBy).filter((x) => x.late > 0).length
 
-  const shown = useMemo(() => list.filter((c) => (!onlyDebt || c.balance > 0) && (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone ?? '').includes(q))), [list, q, onlyDebt])
+  const shown = useMemo(() => list.filter((c) => (!onlyDebt || c.balance > 0) && (!onlyInst || planBy[c.id]) && (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone ?? '').includes(q)))
+    .sort((a, b) => (planBy[b.id]?.late ?? 0) - (planBy[a.id]?.late ?? 0)), [list, q, onlyDebt, onlyInst, planBy])
   const total = list.reduce((a, c) => a + Math.max(0, c.balance), 0)
   const cust = kind === 'customer'
 
@@ -67,13 +90,16 @@ export function Debts() {
       <div className="stats">
         <Stat icon="book" tone={total > 0 ? 'red' : 'teal'} label={cust ? 'Mijozlar bizga qarz' : 'Biz yetkazib beruvchilarga qarz'} value={<>{money(total)} <small>so'm</small></>} />
         <Stat icon="users" label="Qarzdorlar soni" value={<>{list.filter((c) => c.balance > 0).length} <small>ta</small></>} sub={`jami ${list.length} ta ${cust ? 'mijoz' : 'yetkazib beruvchi'}`} />
-        <Stat icon="alert" tone="gold" label="Eng katta qarz" value={money(Math.max(0, ...list.map((c) => c.balance)))} sub={top?.name} />
+        {cust && plans.length > 0
+          ? <Stat icon="calendar" tone={lateSum > 0 ? 'red' : 'teal'} label="Muddati o'tgan to'lovlar" value={lateSum > 0 ? money(lateSum) : "Yo'q"} sub={lateSum > 0 ? `${lateCount} ta mijoz kechiktirgan` : `${plans.length} ta muddatli to'lov, hammasi o'z vaqtida`} />
+          : <Stat icon="alert" tone="gold" label="Eng katta qarz" value={money(Math.max(0, ...list.map((c) => c.balance)))} sub={top?.name} />}
       </div>
       <div className="cols">
         <section className="col-main">
           <div className="row" style={{ alignItems: 'center' }}>
             <input className="fld" style={{ flex: '1 1 220px' }} placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
             <button className={'chip' + (onlyDebt ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyDebt(!onlyDebt)} aria-pressed={onlyDebt}>Faqat qarzi borlar</button>
+            {cust && plans.length > 0 && <button className={'chip' + (onlyInst ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyInst(!onlyInst)} aria-pressed={onlyInst}><Icon name="calendar" size={16} />Muddatli ({Object.keys(planBy).length})</button>}
           </div>
           {adding && (
             <form className="card pad row" onSubmit={addContact} style={{ border: '2px solid var(--blue)' }}>
@@ -89,7 +115,8 @@ export function Debts() {
                 <tbody>
                   {shown.map((c) => (
                     <tr key={c.id} className={sel?.id === c.id ? 'sel' : ''}>
-                      <td><button className="who-btn" onClick={() => setSel(c)}><span className="av" style={{ background: tint(c.name) }}>{initials(c.name)}</span><span>{c.name}{c.phone && <small className="only-sm num">{formatPhone(c.phone)}</small>}</span></button></td>
+                      <td><button className="who-btn" onClick={() => setSel(c)}><span className="av" style={{ background: tint(c.name) }}>{initials(c.name)}</span><span>{c.name}{c.phone && <small className="only-sm num">{formatPhone(c.phone)}</small>}
+                        {planBy[c.id] && <small className={'inst-tag num' + (planBy[c.id].late ? ' late' : '')}>{planBy[c.id].late ? `Kechikkan ${money(planBy[c.id].late)}` : planBy[c.id].next ? `Muddatli · keyingi ${dmy(planBy[c.id].next!)}` : 'Muddatli'}</small>}</span></button></td>
                       <td className="num muted hide-sm">{formatPhone(c.phone) || '—'}</td>
                       <td className="num" style={{ textAlign: 'right' }}><span className={'amt ' + (c.balance > 0 ? 'bad' : 'ok')}>{c.balance > 0 ? money(c.balance) : "Qarzi yo'q"}</span></td>
                     </tr>
@@ -111,6 +138,22 @@ export function Debts() {
                 <div style={{ fontSize: 14, fontWeight: 600 }}>{cust ? 'Bizga qarzi' : 'Bizning qarzimiz'}</div>
                 <div className="num" style={{ fontSize: 30, fontWeight: 800 }}>{money(sel.balance)} so'm</div>
               </div>
+              {selPlans.filter((p) => !p.closed_at).map((p) => {
+                const x = planOf(p)
+                return (
+                  <div className="plan" key={p.id}>
+                    <div className="plan-h"><Icon name="calendar" size={18} /><b>Muddatli to'lov{p.sale_number ? ` · chek #${p.sale_number}` : ''}</b>{x.late > 0 ? <span className="tag bad">Kechikkan</span> : <span className="tag ok">O'z vaqtida</span>}</div>
+                    <div className="plan-bar" aria-label={`${x.pct}% to'landi`}><i style={{ width: x.pct + '%' }} /></div>
+                    <div className="plan-meta num"><span>To'landi <b>{money(p.paid + p.down)}</b> / {money(p.total)}</span><span>{x.paidMonths}/{p.months} oy</span></div>
+                    {x.late > 0 && <div className="banner err" style={{ margin: 0 }}>Muddati o'tgan: <b className="num">{money(x.late)} so'm</b></div>}
+                    {x.next && <div className="plan-next num"><span>Keyingi to'lov</span><b>{money(x.next.left)} so'm</b><small>{dmy(x.next.due)}</small></div>}
+                    <details className="plan-list">
+                      <summary>To'lov jadvali ({p.months} oy)</summary>
+                      <ol>{x.rows.map((r) => <li key={r.n} className={r.state}><span className="num">{r.n}. {dmy(r.due)}</span><b className="num">{money(r.amount)}</b><em>{r.state === 'paid' ? "To'langan" : r.state === 'late' ? 'Kechikkan' : r.state === 'part' ? 'Qisman' : 'Kutilmoqda'}</em></li>)}</ol>
+                    </details>
+                  </div>
+                )
+              })}
               {sel.balance > 0 && (
                 <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
                   <label className="lb">{cust ? "Qancha to'ladi?" : "Qancha to'laymiz?"}<input className="fld num" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ fontSize: 20, fontWeight: 700, minHeight: 52 }} /></label>

@@ -41,7 +41,7 @@ export function ScaleSale() {
         items: [{ name: p.name, unit: 'kg', qty: w, price: p.sell_price, total }] }
       setLast(sale)
       toast(`Sotildi: ${p.name}, ${qty(w, 'kg')}, ${money(total)} so'm`)
-      if (localStorage.getItem('ombor-auto-print') !== '0') printSale(sale, shop)
+      if (localStorage.getItem('ombor-print-after-sale') === '1') printSale(sale, shop)
       setPid(null); setTick((t) => t + 1); window.dispatchEvent(new Event('ombor-sold'))
       if (!scale.connected) scale.setManual(0)
     } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }

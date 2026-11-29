@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { api, errText } from '../lib/api'
 import type { Device, Member } from '../lib/types'
-import { dateOf, formatPhone, SHOP_TYPES } from '../lib/format'
+import { dateOf, formatPhone, initials, money, shopTypeName, SHOP_TYPES } from '../lib/format'
 import { deviceKey } from '../lib/device'
 import { useKind, setScaleOn } from '../lib/kind'
 import { useShop } from '../session'
@@ -12,22 +12,40 @@ import { RequestBox } from '../components/RequestBox'
 import { planOf, versionOf } from '../lib/plan'
 import { VersionCards } from '../components/VersionCards'
 import { useToast } from '../components/Toast'
+import { Picker } from '../components/Picker'
+import { UsdRate } from '../components/UsdRate'
 import { THEMES, getTheme, setTheme, type ThemeId } from '../lib/theme'
 
 const SEC_IC: Record<string, string> = { "Do'kon": 'box', Xodimlar: 'users', Uskunalar: 'printer', "Ko'rinish": 'image', 'Tarif va qurilmalar': 'device' }
+const SEC_SUB: Record<string, string> = { "Do'kon": "Nomi, turi, dollar kursi", Xodimlar: "Sotuvchilarni qo'shish", Uskunalar: 'Skaner, chek, tarozi', "Ko'rinish": 'Rang va mavzu', 'Tarif va qurilmalar': 'Versiya, muddat' }
 const SECS = ["Do'kon", 'Xodimlar', 'Uskunalar', "Ko'rinish", 'Tarif va qurilmalar'] as const
 
 export function Settings() {
   const { shop, role } = useShop()
   const [sec, setSec] = useState<(typeof SECS)[number]>(role === 'owner' ? "Do'kon" : 'Uskunalar')
   const secs = role === 'owner' ? SECS : (['Uskunalar', "Ko'rinish"] as const)
+  const daysLeft = Math.ceil((new Date(shop.paid_until + 'T23:59:59').getTime() - Date.now()) / 86400000)
   return (
     <>
-      <div className="head"><h1>Sozlamalar</h1><span className="muted">{shop.name}</span></div>
+      <div className="head"><h1>Sozlamalar</h1></div>
+      <section className="set-hero">
+        <span className="sh-av">{initials(shop.name)}</span>
+        <div className="sh-t">
+          <b>{shop.name}</b>
+          <span>{shopTypeName(shop.shop_type)}{shop.phone ? ` · ${formatPhone(shop.phone)}` : ''}</span>
+        </div>
+        <div className="sh-chips">
+          <span><small>Versiya</small><b>{versionOf(shop).n} · {versionOf(shop).short}</b></span>
+          <span className={daysLeft < 7 ? 'warn' : ''}><small>Muddat</small><b className="num">{daysLeft < 0 ? 'Tugagan' : `${daysLeft} kun`}</b></span>
+          {(shop.usd_rate ?? 0) > 0 && <span><small>1 $</small><b className="num">{money(shop.usd_rate!)}</b></span>}
+        </div>
+      </section>
       <div className="cols">
         <nav className="set-nav" aria-label="Sozlamalar bo'limlari">
           {secs.map((s) => (
-            <button key={s} onClick={() => setSec(s)} className={sec === s ? 'on' : ''} aria-current={sec === s ? 'page' : undefined}><Icon name={SEC_IC[s]} size={18} />{s}</button>
+            <button key={s} onClick={() => setSec(s)} className={sec === s ? 'on' : ''} aria-current={sec === s ? 'page' : undefined}>
+              <span className="sn-ic"><Icon name={SEC_IC[s]} size={18} /></span><span className="sn-t"><b>{s}</b><small>{SEC_SUB[s]}</small></span>
+            </button>
           ))}
         </nav>
         <div style={{ flex: '999 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -56,10 +74,11 @@ function ShopSec() {
         <label className="lb">Do'kon nomi<input className="fld" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="lb">Telefon<input className="fld num" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></label>
         <label className="lb span2">Manzil<input className="fld" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} /></label>
-        <label className="lb">Do'kon turi<select className="fld" value={f.shop_type} onChange={(e) => setF({ ...f, shop_type: e.target.value })}>{SHOP_TYPES.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
+        <div className="lb">Do'kon turi<Picker value={f.shop_type} title="Do'kon turi" onChange={(v) => setF({ ...f, shop_type: v })} options={SHOP_TYPES.map((t) => ({ value: t.id, label: t.name, hint: t.hint }))} /></div>
         <label className="lb">Chek pastidagi yozuv<input className="fld" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></label>
       </div>
       <div><button className="btn" onClick={save}>Saqlash</button></div>
+      <UsdRate />
     </section>
   )
 }
@@ -113,7 +132,7 @@ function DevicesHw() {
   const kind = useKind()
   const { shop } = useShop()
   const [startScale, setStartScale] = useState(localStorage.getItem('ombor-start-scale') === '1')
-  const [autoPrint, setAutoPrint] = useState(localStorage.getItem('ombor-auto-print') !== '0')
+  const [autoPrint, setAutoPrint] = useState(localStorage.getItem('ombor-print-after-sale') === '1')
   const [baud, setBaud] = useState(localStorage.getItem('ombor-scale-baud') || '9600')
   const [scanned, setScanned] = useState<{ code: string; name: string | null; n: number } | null>(null)
   const flag = (k: string, v: boolean) => localStorage.setItem(k, v ? '1' : '0')
@@ -151,11 +170,11 @@ function DevicesHw() {
           <li><b>Printerni ulang va yoqing.</b> Printer bilan kelgan drayverni kompyuterga o'rnating (diskda yoki ishlab chiqaruvchi saytida bo'ladi).</li>
           <li><b>Chrome yoki Edge'da oching.</b> "Sinash" tugmasini bosing, ochilgan oynada printeringizni tanlang.</li>
           <li><b>Bir marta sozlang.</b> Shu oynada qog'oz o'lchamini printeringizga moslang (58 yoki 80 mm). Brauzer buni eslab qoladi, keyingi safar so'ramaydi.</li>
-          <li><b>Sotish.</b> Har sotuvdan keyin chek o'zi chiqadi. Kerak bo'lmasa, pastdagi belgini o'chiring.</li>
+          <li><b>Sotish.</b> Sotgandan keyin "Sotildi" oynasida <b>Chek chiqarish</b> tugmasi bo'ladi. Har safar o'zi chiqishini xohlasangiz, pastdagi belgini yoqing.</li>
         </ol>
         <label className="sw-row">
-          <span className="sw"><input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); flag('ombor-auto-print', e.target.checked) }} /><i /></span>
-          <span><b>Har sotuvdan keyin chek o'zi chiqsin</b><small>O'chirsangiz, "Sotildi" oynasida "Chek chiqarish" tugmasi paydo bo'ladi.</small></span>
+          <span className="sw"><input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); flag('ombor-print-after-sale', e.target.checked) }} /><i /></span>
+          <span><b>Har sotuvdan keyin chek o'zi chiqsin</b><small>Odatda o'chiq: chek faqat siz bosganda chiqadi.</small></span>
         </label>
       </div>
 
@@ -173,7 +192,7 @@ function DevicesHw() {
             <li><b>Sotish.</b> Savdo → Tarozi bo'limida tovarni qo'ying va tanlang, narx o'zi hisoblanadi. Tarozi bo'lmasa, kiloni qo'lda yozsangiz ham bo'ladi.</li>
           </ol>
           <div className="row" style={{ alignItems: 'flex-end' }}>
-            <label className="lb" style={{ width: 200 }}>Tezlik (baud)<select className="fld" value={baud} onChange={(e) => setBaud(e.target.value)}>{['2400', '4800', '9600', '19200'].map((b) => <option key={b}>{b}</option>)}</select></label>
+            <div className="lb" style={{ width: 200 }}>Tezlik (baud)<Picker title="Tezlik (baud)" value={baud} onChange={setBaud} options={['2400', '4800', '9600', '19200'].map((b) => ({ value: b, label: b }))} /></div>
             {serialSupported() ? !scale.connected && <button className="btn" style={{ minHeight: 48 }} onClick={() => { localStorage.setItem('ombor-scale-baud', baud); scale.connect(Number(baud)) }}><Icon name="scale" size={18} />Ulash</button>
               : <div className="banner" style={{ flex: 1 }}>Bu brauzer tarozini qo'llamaydi. Kompyuterda Chrome yoki Edge'ni oching.</div>}
           </div>

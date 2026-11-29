@@ -456,7 +456,7 @@ h1 { font-size: 30px; letter-spacing: -0.02em }
 .recv-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap }
 .recv-head b { font-size: 16px }
 .recv-head .muted { font-size: 13px; margin-left: auto }
-.recv-grid { display: grid; grid-template-columns: minmax(260px, 2.8fr) 1fr .8fr .9fr 1fr 1fr auto; gap: 10px; align-items: end }
+.recv-grid { display: grid; grid-template-columns: minmax(220px, 2fr) .9fr .6fr auto minmax(170px, 1.2fr) minmax(170px, 1.2fr) auto; gap: 10px; align-items: end }
 .rg-pn { display: flex; gap: 10px; align-items: flex-end } .rg-pn .rg-name { flex: 1; min-width: 0 }
 .recv-grid .rg-name .fld { border-color: var(--blue); font-size: 16px }
 .rg-add { min-height: 48px }
@@ -809,3 +809,217 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
   .set-nav button.on { background: var(--blue); color: #fff; box-shadow: none } .set-nav button.on svg { color: var(--gold) }
   .grid2 { grid-template-columns: 1fr } .span2 { grid-column: auto }
 }
+
+/* ===== Turkum tanlash ===== */
+.cat-row { display: flex; gap: 8px; flex-wrap: wrap }
+.cat-row .chip { min-height: 40px; padding: 0 14px; font-size: 14px; font-weight: 600 }
+@media (max-width: 860px) { .cat-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px 2px } .cat-row::-webkit-scrollbar { display: none } .cat-row .chip { flex: 0 0 auto; white-space: nowrap } }
+
+/* Qo'shimcha maydonlar (kafolat, proba, muddat…) */
+.xf { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 12px; padding: 14px; border-radius: 14px; background: var(--card2); border: 1px dashed var(--line2) }
+.xf-seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 4px; min-height: 48px; align-items: center }
+.xf-seg button { flex: 1 0 auto; min-height: 38px; padding: 0 10px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 600; font-size: 14px; color: var(--ink2); cursor: pointer }
+.xf-seg button.on { background: var(--blue); color: #fff }
+
+/* Variantlarga alohida narx */
+.szp { display: flex; flex-direction: column; gap: 6px }
+.szp-h, .szp-r { display: grid; grid-template-columns: minmax(90px, 1fr) 1fr 1fr; gap: 8px; align-items: center }
+.szp-h span { font-size: 12.5px; color: var(--muted); font-weight: 600 }
+.szp-r b { font-size: 15px } .szp-r b small { color: var(--muted); font-weight: 600 }
+.szp-r .fld { min-height: 42px }
+.exp { display: inline-block; margin-top: 3px; font-size: 12px; font-weight: 700; padding: 1px 8px; border-radius: 999px; background: var(--teal-l); color: var(--teal-d) }
+.exp.warn { background: var(--gold-l); color: var(--gold-d) } .exp.bad { background: var(--red-l); color: var(--red) }
+.chip small { font-weight: 600; opacity: .7; margin-left: 4px }
+.chip.warn:not(.on) { border-color: var(--gold); color: var(--gold-d) }
+
+/* Foyda sahifasi: ikki asosiy kartochka */
+.pf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+.hero-card.cash { background: radial-gradient(420px 260px at 100% 0%, rgba(242,179,61,.3), transparent 70%), linear-gradient(140deg, #1D3B8C 0%, #12276A 60%, #0B1A4A 130%); box-shadow: 0 18px 40px rgba(18,39,106,.25) }
+.hero-card.cash.neg { background: radial-gradient(420px 260px at 100% 0%, rgba(255,140,120,.25), transparent 70%), linear-gradient(140deg, #8E2A20, #5E1A14) }
+.formula { position: relative; display: flex; align-items: stretch; gap: 8px }
+.formula span { flex: 1; min-width: 0; background: rgba(255,255,255,.1); border-radius: 14px; padding: 10px 12px; display: flex; flex-direction: column }
+.formula span.res { background: rgba(249,207,106,.2) }
+.formula small { font-size: 12.5px; color: rgba(255,255,255,.75) }
+.formula b { font-size: 19px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.formula em { font-style: normal; font-size: 11.5px; color: rgba(255,255,255,.6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.formula > i { font-style: normal; align-self: center; font-size: 22px; font-weight: 800; opacity: .7 }
+@media (max-width: 1100px) { .pf-grid { grid-template-columns: 1fr } }
+@media (max-width: 520px) { .formula { flex-direction: column } .formula > i { display: none } .formula span { flex-direction: row; align-items: baseline; gap: 8px } .formula span small { flex: 0 0 82px } .formula span b { flex: 1 } }
+
+/* ===== Muddatli to'lov ===== */
+.paym button.on.inst { background: #F6F1FE; border-color: #6D3FC8; color: #6D3FC8 }
+.inst-box { padding: 14px; display: flex; flex-direction: column; gap: 12px; border-color: #6D3FC8 !important; background: #F6F1FE }
+[data-theme="tun"] .inst-box { background: rgba(109,63,200,.12) }
+.inst-box .seg button { min-height: 40px; font-size: 14px }
+.inst-sum { display: grid; grid-template-columns: 1fr 1.3fr; gap: 8px }
+.inst-sum > div { background: var(--card); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; border: 1px solid var(--line) }
+.inst-sum span { font-size: 12.5px; color: var(--muted) }
+.inst-sum b { font-size: 17px; font-weight: 800 }
+.inst-sum .big { background: #6D3FC8; border-color: #6D3FC8; color: #fff }
+.inst-sum .big span, .inst-sum .big small { color: rgba(255,255,255,.8) } .inst-sum .big b { font-size: 21px }
+.inst-sum small { font-size: 11.5px; margin-top: 2px }
+.plan-done { width: 100%; border-radius: 16px; background: #F6F1FE; border: 1.5px solid #6D3FC8; padding: 14px 16px; display: flex; flex-direction: column; gap: 8px }
+[data-theme="tun"] .plan-done { background: rgba(109,63,200,.12) }
+.pd-h { display: flex; align-items: center; gap: 8px; color: #6D3FC8 } [data-theme="tun"] .pd-h { color: #B79BF0 }
+.pd-r { display: flex; justify-content: space-between; gap: 10px; font-size: 14.5px } .pd-r span { color: var(--muted) }
+.inst-tag { display: inline-block !important; margin-top: 4px; font-size: 12px !important; font-weight: 700 !important; padding: 2px 8px; border-radius: 999px; background: #EFE7FD; color: #6D3FC8 !important }
+.inst-tag.late { background: var(--red-l); color: var(--red) !important }
+.plan { border: 1.5px solid #D9C9F7; background: #FBF8FF; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px }
+[data-theme="tun"] .plan { background: rgba(109,63,200,.1); border-color: rgba(109,63,200,.45) }
+.plan-h { display: flex; align-items: center; gap: 8px; color: #6D3FC8 } .plan-h b { flex: 1; color: var(--ink); font-size: 15px }
+.plan-bar { height: 10px; border-radius: 999px; background: #E6DCF9; overflow: hidden } .plan-bar i { display: block; height: 100%; background: #6D3FC8; border-radius: 999px }
+.plan-meta { display: flex; justify-content: space-between; font-size: 13.5px; color: var(--muted) } .plan-meta b { color: var(--ink) }
+.plan-next { display: grid; grid-template-columns: 1fr auto; background: var(--card); border-radius: 12px; padding: 10px 12px; border: 1px solid var(--line) }
+.plan-next span { font-size: 13px; color: var(--muted) } .plan-next b { grid-row: span 2; align-self: center; font-size: 20px; font-weight: 800 } .plan-next small { font-size: 13px; font-weight: 700; color: #6D3FC8 }
+.plan-list summary { cursor: pointer; font-weight: 700; font-size: 14px; color: var(--blue); padding: 4px 0 }
+.plan-list ol { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px }
+.plan-list li { display: grid; grid-template-columns: 1fr auto 92px; gap: 8px; align-items: center; font-size: 13.5px; padding: 6px 10px; border-radius: 10px; background: var(--card) }
+.plan-list li em { font-style: normal; font-size: 12px; font-weight: 700; text-align: right; color: var(--muted) }
+.plan-list li.paid em { color: var(--teal-d) } .plan-list li.paid { opacity: .75 }
+.plan-list li.late { background: var(--red-l) } .plan-list li.late em { color: var(--red) }
+.plan-list li.part em { color: var(--gold-d) }
+
+/* ===== Tarix ===== */
+.hist-pick { width: 190px } .hist-pick .fld { min-height: 44px }
+.day-strip { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding: 2px 2px 6px }
+.day-strip::-webkit-scrollbar { display: none }
+.day-strip button { flex: 0 0 66px; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 10px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--card); cursor: pointer; font: inherit; color: var(--ink2) }
+.day-strip button small { font-size: 12px; color: var(--muted); font-weight: 600 }
+.day-strip button b { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--ink) }
+.day-strip button span { font-size: 12px; color: var(--muted) }
+.day-strip button:hover { border-color: var(--blue) }
+.day-strip button.on { background: var(--blue); border-color: var(--blue); box-shadow: 0 8px 18px rgba(22,48,122,.25) }
+.day-strip button.on small, .day-strip button.on span { color: #C9D5F2 } .day-strip button.on b { color: #fff }
+.hist-title { display: flex; align-items: baseline; gap: 12px } .hist-title h2 { margin: 0; font-size: 22px }
+.hist-cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start }
+.hist-h { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line) }
+.hist-h h3 { margin: 0; font-size: 16px; flex: 1 } .hist-h svg { color: var(--blue) }
+.tl { list-style: none; margin: 0; padding: 0; position: relative }
+.tl::before { content: ''; position: absolute; left: 58px; top: 6px; bottom: 6px; width: 2px; background: var(--line) }
+.tl li { position: relative; display: grid; grid-template-columns: 46px 1fr auto; gap: 26px; align-items: start; padding: 9px 0 }
+.tl li::before { content: ''; position: absolute; left: 53px; top: 15px; width: 12px; height: 12px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 0 3px var(--card) }
+.tl li.rec::before { background: var(--blue) } .tl li.ret::before { background: var(--red) }
+.tl time { font-size: 13.5px; color: var(--muted); font-weight: 600; padding-top: 1px }
+.tl b { display: block; font-size: 14.5px } .tl span { display: block; font-size: 13px; color: var(--muted); margin-top: 2px; line-height: 1.4 }
+.tl em { font-style: normal; font-weight: 800; font-size: 15px } .tl li.ret em { color: var(--red) } .tl li.rec em { color: var(--blue) }
+@media (max-width: 900px) { .hist-cols { grid-template-columns: 1fr } .hist-pick { width: 100% } .tl li { grid-template-columns: 42px 1fr; gap: 0 22px } .tl li em { grid-column: 2; margin-top: 2px } .tl::before { left: 52px } .tl li::before { left: 47px } }
+
+/* ===== Tanlash oynasi (oddiy ro'yxat o'rniga) ===== */
+.pk { position: relative; display: block }
+.pk-btn { display: flex !important; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; font: inherit; color: var(--ink) }
+.pk-btn > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.pk-btn small { color: var(--muted); font-weight: 500 }
+.pk-btn.ph > span { color: var(--muted) }
+.pk-btn svg { flex: 0 0 auto; color: var(--muted); transition: transform .2s }
+.pk-btn[aria-expanded="true"] { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(22,48,122,.12) }
+.pk-btn[aria-expanded="true"] svg { transform: rotate(180deg) }
+.pk-bg { position: fixed; inset: 0; z-index: 60 }
+.pk-pop { position: absolute; left: 0; right: 0; top: calc(100% + 6px); z-index: 61; min-width: 240px; background: var(--card); border: 1px solid var(--line2); border-radius: 16px; box-shadow: 0 20px 50px rgba(14,30,79,.18); overflow: hidden; animation: pkIn .16s ease-out; display: flex; flex-direction: column; max-height: 380px }
+@keyframes pkIn { from { opacity: 0; transform: translateY(-6px) } to { opacity: 1; transform: none } }
+.pk-head { display: none }
+.pk-search { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--line); color: var(--muted) }
+.pk-search input { flex: 1; border: 0; outline: none; background: transparent; font: inherit; font-size: 15px; color: var(--ink); min-height: 32px }
+.pk-list { overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px }
+.pk-opt { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border: 0; border-radius: 10px; background: transparent; font: inherit; text-align: left; cursor: pointer; color: var(--ink) }
+.pk-opt span { display: flex; flex-direction: column; min-width: 0 }
+.pk-opt b { font-weight: 600; font-size: 15px } .pk-opt small { font-size: 12.5px; color: var(--muted) }
+.pk-opt.red small { color: var(--red); font-weight: 600 }
+.pk-opt:hover, .pk-opt:focus-visible { background: var(--hover); outline: none }
+.pk-opt.on { background: var(--blue-l) } .pk-opt.on b { color: var(--blue); font-weight: 700 } .pk-opt.on svg { color: var(--blue) }
+.pk-empty { padding: 18px; text-align: center; color: var(--muted); font-size: 14px }
+@media (max-width: 600px) {
+  .pk-bg { background: rgba(8,18,47,.45); animation: fadeIn .2s }
+  .pk-pop { position: fixed; left: 0; right: 0; bottom: 0; top: auto; border-radius: 24px 24px 0 0; max-height: 75vh; animation: pkUp .24s cubic-bezier(.2,.9,.3,1); padding-bottom: env(safe-area-inset-bottom); border: 0 }
+  .pk-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 16px 8px } .pk-head b { font-size: 17px }
+  .pk-pop::before { content: ''; display: block; width: 44px; height: 5px; border-radius: 3px; background: var(--line2); margin: 8px auto 0 }
+  .pk-opt { min-height: 54px; font-size: 16px } .pk-opt b { font-size: 16px }
+  .pk-list { padding: 6px 10px 14px }
+}
+@keyframes pkUp { from { transform: translateY(100%) } to { transform: none } }
+@keyframes fadeIn { from { opacity: 0 } to { opacity: 1 } }
+
+/* Birlik kabi kam variantlar: tugmalar */
+.pk-chips { display: flex; gap: 4px; flex-wrap: wrap; background: var(--card2); border: 1px solid var(--line2); border-radius: 12px; padding: 4px; min-height: 48px; align-items: center }
+.pk-chips button { flex: 1 0 auto; min-height: 38px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; font: inherit; font-weight: 600; font-size: 14px; color: var(--ink2); cursor: pointer }
+.pk-chips button.on { background: var(--card); color: var(--blue); box-shadow: 0 1px 3px rgba(14,30,79,.12), 0 0 0 1.5px var(--blue) }
+
+.rg-unit .pk-chips { flex-wrap: nowrap } .rg-unit .pk-chips button { padding: 0 10px }
+@media (max-width: 1100px) { .rg-unit .pk-chips { flex-wrap: wrap } }
+
+/* ===== Dollar kursi ===== */
+.usd { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 16px; border-radius: 16px; background: #EAF7EF; border: 1px solid #BFE6CD }
+[data-theme="tun"] .usd { background: rgba(31,157,85,.1); border-color: rgba(31,157,85,.35) }
+.usd-ic { flex: 0 0 44px; height: 44px; border-radius: 12px; background: #1F9D55; color: #fff; display: grid; place-items: center; font-size: 22px; font-weight: 800 }
+.usd-t { flex: 1 1 240px; min-width: 0 } .usd-t > b { display: block; font-size: 16px } .usd-t small { font-size: 13.5px; color: var(--ink2); line-height: 1.45 }
+.usd-f { display: flex; gap: 8px; flex: 1 1 300px; justify-content: flex-end }
+.usd-in { display: flex; align-items: center; gap: 8px; background: var(--card); border: 1.5px solid var(--line2); border-radius: 12px; padding: 0 12px; min-height: 48px; flex: 1; max-width: 260px }
+.usd-in:focus-within { border-color: #1F9D55; box-shadow: 0 0 0 3px rgba(31,157,85,.15) }
+.usd-in span { color: var(--muted); font-weight: 600; font-size: 14px; white-space: nowrap }
+.usd-in input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 18px; font-weight: 800; color: var(--ink) }
+.usd.compact { padding: 12px 14px }
+.cur-tag { display: inline-block; font-size: 12px; font-weight: 800; color: #1F9D55; background: #EAF7EF; border-radius: 6px; padding: 1px 6px; margin-left: 4px }
+.cur-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap } .cur-row .pk-chips { min-height: 42px } .cur-row .pk-chips button { min-height: 32px }
+.tbl td.num, .tbl th { white-space: nowrap }
+
+/* ===== Sozlamalar: yangi ko'rinish ===== */
+.set-hero { position: relative; overflow: hidden; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 20px 22px; border-radius: 22px; color: #fff;
+  background: radial-gradient(360px 220px at 100% 0%, rgba(242,179,61,.3), transparent 70%), linear-gradient(135deg, #1D3B8C, #12276A 70%); box-shadow: 0 16px 36px rgba(18,39,106,.22) }
+.set-hero::after { content: ''; position: absolute; right: -30px; bottom: -50px; width: 150px; height: 150px; border-radius: 50%; border: 22px solid rgba(255,255,255,.05) }
+.sh-av { flex: 0 0 58px; height: 58px; border-radius: 16px; background: var(--gold); color: #1A1200; display: grid; place-items: center; font-size: 22px; font-weight: 800 }
+.sh-t { flex: 1 1 200px; min-width: 0; display: flex; flex-direction: column } .sh-t b { font-size: 22px; letter-spacing: -0.02em } .sh-t span { color: #C9D5F2; font-size: 14px }
+.sh-chips { display: flex; gap: 8px; flex-wrap: wrap; position: relative; z-index: 1 }
+.sh-chips span { display: flex; flex-direction: column; padding: 8px 14px; border-radius: 12px; background: rgba(255,255,255,.12); min-width: 90px }
+.sh-chips span.warn { background: rgba(242,179,61,.3) }
+.sh-chips small { font-size: 12px; color: #C9D5F2 } .sh-chips b { font-size: 15px }
+.set-nav button { min-height: 58px !important; padding: 8px 12px !important; gap: 12px !important }
+.sn-ic { flex: 0 0 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: var(--blue-ll); color: var(--blue) }
+.sn-t { display: flex; flex-direction: column; min-width: 0; text-align: left } .sn-t b { font-size: 14.5px; font-weight: 700 } .sn-t small { font-size: 12px; color: var(--muted); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.set-nav button.on .sn-ic { background: var(--blue); color: #fff }
+@media (max-width: 860px) {
+  .set-hero { padding: 16px; border-radius: 18px } .sh-t b { font-size: 19px } .sh-chips { width: 100% } .sh-chips span { flex: 1; min-width: 0 }
+  .set-nav button { min-height: 44px !important; padding: 0 14px 0 6px !important } .sn-t small { display: none } .sn-ic { flex-basis: 30px; height: 30px; background: transparent }
+  .set-nav button.on .sn-ic { background: transparent; color: var(--gold) } .set-nav button.on .sn-t b { color: #fff }
+}
+
+/* ===== Narx katagi: ichida so'm / $ ===== */
+.mi { display: flex; align-items: center; gap: 6px; min-height: 48px; padding: 0 5px 0 14px; border-radius: 12px; border: 1.5px solid var(--line2); background: var(--card); transition: border-color .15s, box-shadow .15s }
+.mi:focus-within { border-color: var(--blue); box-shadow: 0 0 0 3px rgba(22,48,122,.12) }
+.mi.usd { border-color: #8FD3AC; background: #F5FBF7 } .mi.usd:focus-within { border-color: #1F9D55; box-shadow: 0 0 0 3px rgba(31,157,85,.15) }
+[data-theme="tun"] .mi.usd { background: rgba(31,157,85,.08) }
+.mi input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 16px; font-weight: 700; color: var(--ink); padding: 0 }
+.mi-sign { font-weight: 800; color: #1F9D55; font-size: 17px }
+.mi-suf { color: var(--muted); font-size: 13px; font-weight: 600; padding-right: 9px }
+.mi-cur { display: flex; background: var(--card2); border-radius: 9px; padding: 3px; gap: 2px; flex: 0 0 auto }
+.mi-cur button { border: 0; background: transparent; font: inherit; font-size: 12.5px; font-weight: 700; color: var(--muted); min-height: 32px; min-width: 34px; padding: 0 7px; border-radius: 7px; cursor: pointer }
+.mi-cur button.on { background: var(--blue); color: #fff }
+.mi.usd .mi-cur button.on { background: #1F9D55 }
+.szp-r .mi { min-height: 42px }
+.usd-hint { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: #17733F; background: #EAF7EF; border-radius: 10px; padding: 8px 12px }
+[data-theme="tun"] .usd-hint { background: rgba(31,157,85,.1); color: #7FD9A6 }
+.usd-dot { width: 22px; height: 22px; border-radius: 6px; background: #1F9D55; color: #fff; display: grid; place-items: center; font-weight: 800; font-size: 13px }
+.mi { min-width: 0 }
+@media (max-width: 600px) {
+  .szp-h { grid-template-columns: 1fr 1fr } .szp-h span:first-child { display: none }
+  .szp-r { grid-template-columns: 1fr 1fr; row-gap: 4px; padding-bottom: 6px; border-bottom: 1px dashed var(--line) } .szp-r b { grid-column: 1 / -1 }
+  .mi { padding-left: 10px } .mi input { font-size: 15px } .mi-cur button { min-width: 30px; padding: 0 5px }
+}
+
+/* ===== Tovar kiritish: yangi joylashuv ===== */
+.recv-grid { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; grid-template-areas: "pn pn pn var q unit" "buy buy sell sell prof add"; gap: 14px 12px; align-items: end }
+.recv-grid .rg-pn { grid-area: pn } .recv-grid .rg-var { grid-area: var } .recv-grid .rg-q { grid-area: q } .recv-grid .rg-unit { grid-area: unit }
+.recv-grid .rg-buy { grid-area: buy } .recv-grid .rg-sell { grid-area: sell } .recv-grid .rg-prof { grid-area: prof } .recv-grid .rg-add { grid-area: add; min-height: 64px; font-size: 16px }
+.recv-grid .mi { min-height: 56px } .recv-grid .mi input { font-size: 19px; font-weight: 800 }
+.recv-grid .rg-name .fld { min-height: 52px; font-size: 17px }
+.rg-prof { display: flex; flex-direction: column; justify-content: center; min-height: 64px; padding: 8px 14px; border-radius: 14px; background: var(--teal-l); color: var(--teal-d); border: 1px solid rgba(11,122,122,.2) }
+.rg-prof small { font-size: 12px; font-weight: 600; opacity: .85 } .rg-prof b { font-size: 18px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.rg-prof em { font-style: normal; font-size: 11.5px; opacity: .8 }
+.rg-prof.none { background: var(--card2); color: var(--muted); border-color: var(--line) } .rg-prof.neg { background: var(--red-l); color: var(--red); border-color: rgba(200,40,40,.2) }
+@media (max-width: 1100px) { .recv-grid { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; grid-template-areas: "pn pn pn pn" "var var q unit" "buy buy sell sell" "prof prof add add" } }
+@media (max-width: 600px) { .recv-grid { grid-template-columns: 1fr 1fr !important; grid-template-areas: "pn pn" "var var" "q unit" "buy sell" "prof prof" } .recv-grid .mi { min-height: 50px } .recv-grid .mi input { font-size: 16px } }
+.mi-wrap { display: flex; flex-direction: column; gap: 3px; min-width: 0 }
+.mi-som { font-size: 13px; font-weight: 700; color: #17733F; padding-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.mi-som.nil { color: var(--muted); font-weight: 500 }
+[data-theme="tun"] .mi-som { color: #7FD9A6 }
+.recv-grid { align-items: start !important }
+.recv-grid .rg-prof, .recv-grid .rg-add { align-self: start; margin-top: 26px }
+@media (max-width: 600px) { .recv-grid .rg-prof { margin-top: 0 } }

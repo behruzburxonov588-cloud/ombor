@@ -13,6 +13,7 @@ import { Receive } from './pages/Receive'
 import { Debts } from './pages/Debts'
 import { Settings } from './pages/Settings'
 import { Admin } from './pages/Admin'
+import { History } from './pages/History'
 import { Profit } from './pages/Profit'
 import { ReceiptsIn } from './pages/ReceiptsIn'
 import { Analysis } from './pages/Analysis'
@@ -41,7 +42,8 @@ function Shell() {
         <Route path="/mahsulotlar/tahlil" element={<Analysis />} />
         <Route path="/mahsulotlar/kirimlar" element={<ReceiptsIn />} />
         <Route path="/mahsulotlar/qabul" element={<Receive />} />
-        <Route path="/qarzlar" element={<Debts />} />
+        <Route path="/tarix" element={<History />} />
+          <Route path="/qarzlar" element={<Debts />} />
         <Route path="/foyda" element={<Profit />} />
         <Route path="/sozlamalar" element={<Settings />} />
         <Route path="*" element={<Navigate to={start} replace />} />

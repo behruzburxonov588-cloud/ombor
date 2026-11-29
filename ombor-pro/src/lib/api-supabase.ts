@@ -17,6 +17,8 @@ const toProduct = (r: Record<string, unknown>): Product => ({
   sell_price: num(r.sell_price),
   stock: num(r.stock),
   min_stock: num(r.min_stock),
+  attrs: (r.attrs as Record<string, string>) ?? {},
+  expires_on: (r.expires_on as string) ?? null,
   photo_url: (r.photo_url as string) ?? null,
   size: (r.size as string) ?? null,
   color: (r.color as string) ?? null,
@@ -68,6 +70,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('create_shop', { p_name: name, p_type: type, p_code: code, p_owner_name: ownerName, p_phone: phone }))
     },
     async updateShop(shopId, patch) { must(await sb.from('shops').update(patch).eq('id', shopId)) },
+    async setUsdRate(shopId, rate) { return Number(must(await sb.rpc('set_usd_rate', { p_shop: shopId, p_rate: rate }))) || 0 },
     async registerDevice(shopId, k, name) {
       return must(await sb.rpc('register_device', { p_shop: shopId, p_key: k, p_name: name })) as 'ok' | 'limit'
     },
@@ -188,6 +191,22 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async payDebt(shopId, contactId, amount, method) {
       must(await sb.rpc('pay_debt', { p_shop: shopId, p_contact: contactId, p_amount: amount, p_method: method }))
+    },
+    async sellInstallment(shopId, lines, contactId, down, downMethod, months, first) {
+      const items = lines.map((l) => ({ product_id: l.product.id, qty: l.qty, price: l.price }))
+      const r = must(await sb.rpc('sell_installment', { p_shop: shopId, p_items: items, p_contact: contactId, p_down: down, p_down_method: downMethod, p_months: months, p_first: first })) as Record<string, unknown>
+      return { number: r.number as number, total: num(r.total), monthly: num(r.monthly), rest: num(r.rest) }
+    },
+    async installments(shopId, contactId) {
+      let q = sb.from('installments').select('*, contacts(name), sales(number)').eq('shop_id', shopId).order('created_at', { ascending: false })
+      if (contactId) q = q.eq('contact_id', contactId); else q = q.is('closed_at', null)
+      const rows = must(await q.limit(500))
+      return (rows ?? []).map((r: Record<string, unknown>) => ({
+        id: r.id as string, contact_id: r.contact_id as string, contact_name: (r.contacts as { name: string } | null)?.name ?? null,
+        sale_id: (r.sale_id as string) ?? null, sale_number: (r.sales as { number: number } | null)?.number ?? null,
+        total: num(r.total), down: num(r.down), months: r.months as number, monthly: num(r.monthly), start_date: r.start_date as string,
+        paid: num(r.paid), created_at: r.created_at as string, closed_at: (r.closed_at as string) ?? null,
+      }))
     },
     async history(shopId, contact) {
       const out: HistoryRow[] = []

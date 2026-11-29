@@ -17,11 +17,24 @@ export const parseMoney = (s: string) => Number(String(s).replace(/\D/g, '')) ||
 export const UNITS: { id: string; label: string }[] = [
   { id: 'dona', label: 'dona' },
   { id: 'kg', label: 'kg' },
+  { id: 'gramm', label: 'gramm' },
   { id: 'litr', label: 'litr' },
   { id: 'metr', label: 'metr' },
+  { id: 'm2', label: 'm²' },
+  { id: 'm3', label: 'm³' },
+  { id: 'qop', label: 'qop' },
+  { id: 'tonna', label: 'tonna' },
+  { id: 'rulon', label: 'rulon' },
+  { id: 'list', label: 'list' },
   { id: 'quti', label: 'quti' },
+  { id: 'pachka', label: 'pachka' },
+  { id: 'toplam', label: "to'plam" },
   { id: 'juft', label: 'juft' },
+  { id: 'flakon', label: 'flakon' },
+  { id: 'bog', label: "bog'" },
 ]
+// "Bir ...dan foyda" kabi jumlalar uchun
+export const unitFrom = (u: string) => ({ kg: 'kilodan', gramm: 'grammdan', litr: 'litrdan', metr: 'metrdan', m2: 'kvadrat metrdan', m3: 'kub metrdan', qop: 'qopdan', tonna: 'tonnadan', rulon: 'rulondan', list: 'listdan', quti: 'qutidan', pachka: 'pachkadan', toplam: "to'plamdan", juft: 'juftidan', flakon: 'flakondan', bog: "bog'dan" } as Record<string, string>)[u] ?? 'donadan'
 export const unitLabel = (u: string) => UNITS.find((x) => x.id === u)?.label ?? u
 
 export const initials = (name: string) =>
@@ -50,22 +63,22 @@ export const dateOf = (iso: string) => {
 
 export const SHOP_TYPES: { id: string; name: string; hint: string }[] = [
   { id: 'kiyim', name: 'Kiyim va poyabzal', hint: "O'lcham va rang bilan" },
-  { id: 'oziq', name: 'Oziq-ovqat', hint: 'Tarozi bilan sotish' },
+  { id: 'oziq', name: 'Oziq-ovqat', hint: 'Tarozi, yaroqlilik muddati' },
   { id: 'xojalik', name: "Xo'jalik mollari", hint: 'Quti va dona' },
-  { id: 'qurilish', name: 'Qurilish mollari', hint: 'Qop, metr, dona' },
+  { id: 'qurilish', name: 'Qurilish mollari', hint: 'Qop, m², metr, tonna' },
   { id: 'santexnika', name: 'Santexnika va elektr', hint: 'Metr va dona' },
   { id: 'mato', name: 'Mato va gazlama', hint: 'Metr bilan' },
-  { id: 'tel', name: 'Telefon va texnika', hint: 'Dona, kafolat' },
-  { id: 'maishiy', name: 'Maishiy texnika', hint: 'Dona, kafolat' },
-  { id: 'avto', name: 'Avto ehtiyot qismlar', hint: 'Dona, litr' },
-  { id: 'kosmetika', name: 'Kosmetika va atir', hint: 'Dona' },
-  { id: 'dorixona', name: 'Dorixona', hint: 'Dona' },
-  { id: 'zargarlik', name: 'Zargarlik', hint: 'Dona, gramm' },
-  { id: 'mebel', name: 'Mebel', hint: 'Dona' },
-  { id: 'kanselyariya', name: 'Kitob va kanselyariya', hint: 'Dona, quti' },
-  { id: 'oyinchoq', name: "O'yinchoqlar", hint: 'Dona' },
+  { id: 'tel', name: 'Telefon va aksessuarlar', hint: 'Xotira, rang, kafolat' },
+  { id: 'maishiy', name: 'Maishiy texnika', hint: 'Model, kafolat' },
+  { id: 'avto', name: 'Avto ehtiyot qismlar', hint: 'Artikul, mashina' },
+  { id: 'kosmetika', name: 'Kosmetika va atir', hint: 'Hajm, muddat' },
+  { id: 'dorixona', name: 'Dorixona', hint: 'Seriya, muddat' },
+  { id: 'zargarlik', name: 'Zargarlik', hint: 'Proba, gramm, o\'lcham' },
+  { id: 'mebel', name: 'Mebel', hint: 'Rang, material' },
+  { id: 'kanselyariya', name: 'Kitob va kanselyariya', hint: 'Dona, pachka' },
+  { id: 'oyinchoq', name: "O'yinchoqlar", hint: 'Yosh bo\'yicha' },
   { id: 'sport', name: 'Sport mollari', hint: "O'lcham, dona" },
-  { id: 'gul', name: "Gul va sovg'alar", hint: 'Dona' },
+  { id: 'gul', name: "Gul va sovg'alar", hint: "Dona, bog'" },
   { id: 'boshqa', name: "Boshqa do'kon", hint: 'Istalgan birlik' },
 ]
 export const shopTypeName = (id: string) => SHOP_TYPES.find((t) => t.id === id)?.name ?? id
