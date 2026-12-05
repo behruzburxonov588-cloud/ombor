@@ -10,8 +10,9 @@ import { reqText } from '../components/RequestBox'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
 import { useSession } from '../session'
+import { AdminPay } from '../v2/AdminPay'
 
-type Tab = 'shops' | 'requests' | 'codes'
+type Tab = 'shops' | 'requests' | 'codes' | 'pay'
 const today = () => new Date(new Date().toDateString())
 const status = (s: AdminShop): [string, string] => s.blocked ? ['Bloklangan', 'bad'] : new Date(s.paid_until) < today() ? ["Muddati o'tgan", 'warn'] : ['Faol', 'ok']
 const ago = (iso?: string | null) => {
@@ -60,6 +61,7 @@ export function Admin() {
         <nav className="nav">
           <a className={tab === 'shops' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('shops') }}><Icon name="box" /><span className="lbl">Do'konlar</span></a>
           <a className={tab === 'requests' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('requests') }}><Icon name="device" /><span className="lbl">So'rovlar</span>{pending.length > 0 && <span className="badge">{pending.length}</span>}</a>
+          {api.mode === 'demo' && <a className={tab === 'pay' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('pay') }}><Icon name="wallet" /><span className="lbl">To'lovlar</span><span className="badge">2</span></a>}
           <a className={tab === 'codes' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('codes') }}><Icon name="check" /><span className="lbl">Kodlar</span></a>
         </nav>
         <div className="me">
@@ -128,6 +130,7 @@ export function Admin() {
           </div>
         </>}
 
+        {tab === 'pay' && <AdminPay />}
         {tab === 'codes' && <>
           <div className="head"><h1>Aktivatsiya kodlari</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
@@ -190,6 +193,7 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
           <b>Versiya</b>
           <VersionCards current={planOf(s)} picked={plan} onPick={setPlan} />
           {plan !== planOf(s) && <div className="banner">Versiya {planOf(s)} → {plan}. O'zgarish "Saqlash" bosilganda kuchga kiradi.</div>}
+          {plan >= 2 && <div className="banner" style={{ background: 'var(--blue-l)', color: 'var(--blue)', borderColor: 'transparent' }}><Icon name="spark" />2-versiyada hozir AI yordamchi ishlaydi. Qolgan imkoniyatlar tayyor bo'lishi bilan shu do'konda o'zi yoqiladi.</div>}
         </section>
 
         <div className="grid2">

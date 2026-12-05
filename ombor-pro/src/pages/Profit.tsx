@@ -6,6 +6,8 @@ import { useShop } from '../session'
 import { Icon } from '../components/Icon'
 import { Picker } from '../components/Picker'
 import { useToast } from '../components/Toast'
+import { v2On } from '../lib/plan'
+import { ProfitTabs } from '../v2/Staff'
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'prev'
 const PERIODS: [Period, string][] = [['today', 'Bugun'], ['yesterday', 'Kecha'], ['week', '7 kun'], ['month', 'Shu oy'], ['prev', "O'tgan oy"]]
@@ -73,6 +75,7 @@ export function Profit() {
     <>
       <div className="head">
         <div><h1>Foyda</h1><div className="muted" style={{ marginTop: 4 }}>Savdo, undan chiqqan xarajatlar va tovardan qolgan foyda</div></div>
+        {v2On(shop) && <ProfitTabs on="foyda" />}
         <nav className="tabs sp" aria-label="Davr">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</nav>
       </div>
       {err && <div className="banner err">{err}</div>}

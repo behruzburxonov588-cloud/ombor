@@ -17,6 +17,13 @@ import { History } from './pages/History'
 import { Profit } from './pages/Profit'
 import { ReceiptsIn } from './pages/ReceiptsIn'
 import { Analysis } from './pages/Analysis'
+import { useShop } from './session'
+import { v2On } from './lib/plan'
+import { Shift } from './v2/Shift'
+import { Customers } from './v2/Customers'
+import { Import } from './v2/Import'
+import { Count } from './v2/Count'
+import { Staff } from './v2/Staff'
 
 export function App() {
   const s = useSession()
@@ -31,6 +38,8 @@ export function App() {
 
 function Shell() {
   const kind = useKind()
+  const { shop } = useShop()
+  const v2 = v2On(shop)
   const start = kind.scale && localStorage.getItem('ombor-start-scale') === '1' ? '/savdo/tarozi' : '/savdo'
   return (
     <Layout>
@@ -46,6 +55,13 @@ function Shell() {
           <Route path="/qarzlar" element={<Debts />} />
         <Route path="/foyda" element={<Profit />} />
         <Route path="/sozlamalar" element={<Settings />} />
+        {v2 && <>
+          <Route path="/savdo/smena" element={<Shift />} />
+          <Route path="/mijozlar" element={<Customers />} />
+          <Route path="/mahsulotlar/import" element={<Import />} />
+          <Route path="/mahsulotlar/sanash" element={<Count />} />
+          <Route path="/foyda/xodimlar" element={<Staff />} />
+        </>}
         <Route path="*" element={<Navigate to={start} replace />} />
       </Routes>
     </Layout>

@@ -23,6 +23,15 @@ export function Sale() {
   const toast = useToast()
   const nav = useNavigate()
   const [items, setItems] = useState<Product[]>([])
+  // Savatdagi yakuniy summa (chegirma va bonusdan keyin)
+  const [cartTotal, setCartTotal] = useState<number | null>(null)
+  // Savat ekranda ko'rinib tursa, pastdagi "Sotish" tasmasi yashiriladi
+  const [savatSeen, setSavatSeen] = useState(false)
+  useEffect(() => {
+    const el = document.getElementById('savat'); if (!el || !('IntersectionObserver' in window)) return
+    const io = new IntersectionObserver(([e]) => setSavatSeen(e.isIntersecting), { threshold: 0.15 }); io.observe(el); return () => io.disconnect()
+  })
+  useEffect(() => { const f = (e: Event) => setCartTotal((e as CustomEvent<number>).detail); window.addEventListener('ombor-cart-total', f); return () => window.removeEventListener('ombor-cart-total', f) }, [])
   const [q, setQ] = useState('')
   const [lines, setLines] = useCart()
   const [weigh, setWeigh] = useState<Product | null>(null)
@@ -101,7 +110,7 @@ export function Sale() {
           <div style={{ position: 'relative' }}>
             <span style={{ position: 'absolute', left: 14, top: 14, color: 'var(--muted)' }}><Icon name="search" size={22} /></span>
             <input ref={search} autoFocus={isDesktop()} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') onEnter(); if (e.key === 'Escape') setQ('') }}
-              data-scan="1" placeholder="Shtrix-kodni skanerlang yoki nomini yozing" aria-label="Mahsulot qidirish" className="fld scan-input" style={{ paddingLeft: 46, minHeight: 54, fontSize: 17, borderColor: 'var(--blue)' }} />
+              data-scan="1" placeholder="Shtrix-kod yoki tovar nomi" aria-label="Mahsulot qidirish" className="fld scan-input" style={{ paddingLeft: 46, minHeight: 54, fontSize: 17, borderColor: 'var(--blue)' }} />
             <span className="scan-ready" title="Skaner ulangan bo'lsa, istalgan payt skanerlang"><i />Skaner tayyor <kbd>F2</kbd></span>
           </div>
           {!items.length && <div className="card"><Empty icon="logo" title="Do'koningiz tayyor! Endi tovar kiriting" text="Sotishdan oldin omboringizdagi tovarlarni bir marta kiritib chiqing. Keyin ular shu yerda chiqadi.">
@@ -141,10 +150,10 @@ export function Sale() {
         </section>
         <Checkout lines={lines} setLines={setLines} onSold={() => setTick((t) => t + 1)} />
       </div>
-      {lines.length > 0 && (
+      {lines.length > 0 && !savatSeen && (
         <button className="cart-bar" onClick={() => document.getElementById('savat')?.scrollIntoView({ behavior: 'smooth' })}>
           <span><Icon name="cart" /> {lines.length} ta tovar</span>
-          <b className="num">{money(lines.reduce((a, l) => a + Math.round(l.qty * l.price), 0))} so'm</b>
+          <b className="num">{money(cartTotal ?? lines.reduce((a, l) => a + Math.round(l.qty * l.price), 0))} so'm</b>
           <span>Sotish ›</span>
         </button>
       )}

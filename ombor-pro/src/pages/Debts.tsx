@@ -96,9 +96,9 @@ export function Debts() {
       </div>
       <div className="cols">
         <section className="col-main">
-          <div className="row" style={{ alignItems: 'center' }}>
+          <div className="row debt-filter" style={{ alignItems: 'center' }}>
             <input className="fld" style={{ flex: '1 1 220px' }} placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
-            <button className={'chip' + (onlyDebt ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyDebt(!onlyDebt)} aria-pressed={onlyDebt}>Faqat qarzi borlar</button>
+            <button className={'chip' + (onlyDebt ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyDebt(!onlyDebt)} aria-pressed={onlyDebt}>Qarzi borlar</button>
             {cust && plans.length > 0 && <button className={'chip' + (onlyInst ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyInst(!onlyInst)} aria-pressed={onlyInst}><Icon name="calendar" size={16} />Muddatli ({Object.keys(planBy).length})</button>}
           </div>
           {adding && (
@@ -128,7 +128,7 @@ export function Debts() {
         </section>
 
         <aside className="card pad col-side sticky">
-          {!sel ? <div className="empty"><Icon name="users" size={32} />Ro'yxatdan birini tanlang</div> : (
+          {!sel ? <div className="empty pick-hint"><Icon name="users" size={32} />Ro'yxatdan birini tanlang</div> : (
             <>
               <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
                 <div className="thumb" style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--blue-l)', fontSize: 20 }}>{initials(sel.name)}</div>

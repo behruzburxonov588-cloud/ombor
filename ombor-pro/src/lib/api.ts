@@ -1,4 +1,4 @@
-import type { Installment,
+import type { Installment, UsdSync,
   AdminCode, AdminShop, ReceiptDoc, CartLine, Contact, ContactKind, Device, HistoryRow, Member, Membership, PayMethod,
   Product, ProfitReport, ReceiveRow, Sale, Shop, StockLog, Expense, ShopRequest, ProductStat, TodayStats, User,
 } from './types'
@@ -19,6 +19,10 @@ export interface Api {
   createShop(name: string, type: string, code: string, ownerName: string, phone: string): Promise<void>
   updateShop(shopId: string, patch: Partial<Shop>): Promise<void>
   setUsdRate(shopId: string, rate: number): Promise<number>
+  // AI yordamchi (Gemini, 2-versiya)
+  aiChat(shopId: string, messages: { role: 'user' | 'model'; text: string }[]): Promise<{ text: string; left: number }>
+  syncUsd(shopId: string): Promise<UsdSync>
+  setUsdMode(shopId: string, auto: boolean, markup: number): Promise<UsdSync>
   registerDevice(shopId: string, key: string, name: string): Promise<'ok' | 'limit'>
   devices(shopId: string): Promise<Device[]>
   removeDevice(id: string): Promise<void>

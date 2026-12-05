@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useLocation } from 'react-router-dom'
 import { api, errText } from '../lib/api'
 import type { Device, Member } from '../lib/types'
 import { dateOf, formatPhone, initials, money, shopTypeName, SHOP_TYPES } from '../lib/format'
@@ -9,26 +10,33 @@ import { useScale, serialSupported } from '../lib/scale'
 import { Icon } from '../components/Icon'
 import { beep, useScanner } from '../lib/scanner'
 import { RequestBox } from '../components/RequestBox'
-import { planOf, versionOf } from '../lib/plan'
+import { planOf, versionOf, v2On } from '../lib/plan'
+import { TelegramSec } from '../v2/Telegram'
+import { AiPermsSec } from '../v2/AiPerms'
+import { TrialCard, PlanCards, PayModal } from '../v2/Pay'
 import { VersionCards } from '../components/VersionCards'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
-import { UsdRate } from '../components/UsdRate'
 import { THEMES, getTheme, setTheme, type ThemeId } from '../lib/theme'
 
-const SEC_IC: Record<string, string> = { "Do'kon": 'box', Xodimlar: 'users', Uskunalar: 'printer', "Ko'rinish": 'image', 'Tarif va qurilmalar': 'device' }
-const SEC_SUB: Record<string, string> = { "Do'kon": "Nomi, turi, dollar kursi", Xodimlar: "Sotuvchilarni qo'shish", Uskunalar: 'Skaner, chek, tarozi', "Ko'rinish": 'Rang va mavzu', 'Tarif va qurilmalar': 'Versiya, muddat' }
-const SECS = ["Do'kon", 'Xodimlar', 'Uskunalar', "Ko'rinish", 'Tarif va qurilmalar'] as const
+const SEC_IC: Record<string, string> = { 'AI yordamchi': 'spark', Telegram: 'send', "Do'kon": 'box', Xodimlar: 'users', Uskunalar: 'printer', "Ko'rinish": 'image', 'Tarif va qurilmalar': 'device' }
+const SEC_SUB: Record<string, string> = { "Do'kon": "Nomi, turi, chek yozuvi", Xodimlar: "Sotuvchilarni qo'shish", Uskunalar: 'Skaner, chek, tarozi', Telegram: 'Hisobot va xabarlar', 'AI yordamchi': 'Ruxsatlar', "Ko'rinish": 'Rang va mavzu', 'Tarif va qurilmalar': 'Versiya, muddat' }
+const SECS = ["Do'kon", 'Xodimlar', 'Uskunalar', 'Telegram', 'AI yordamchi', "Ko'rinish", 'Tarif va qurilmalar'] as const
 
 export function Settings() {
   const { shop, role } = useShop()
-  const [sec, setSec] = useState<(typeof SECS)[number]>(role === 'owner' ? "Do'kon" : 'Uskunalar')
-  const secs = role === 'owner' ? SECS : (['Uskunalar', "Ko'rinish"] as const)
+  const loc = useLocation()
+  const want = new URLSearchParams(loc.search).get('b') as (typeof SECS)[number] | null
+  const [sec, setSec] = useState<(typeof SECS)[number]>(want && SECS.includes(want) ? want : role === 'owner' ? "Do'kon" : 'Uskunalar')
+  const secs = role === 'owner' ? SECS.filter((s) => (s !== 'Telegram' && s !== 'AI yordamchi') || v2On(shop)) : (['Uskunalar', "Ko'rinish"] as const)
+  // Telefonda: avval bo'limlar ro'yxati, bosilganda bo'lim ochiladi
+  const [mOpen, setMOpen] = useState(!!want)
+  useEffect(() => { if (want && SECS.includes(want)) { setSec(want); setMOpen(true) } }, [loc.search])
   const daysLeft = Math.ceil((new Date(shop.paid_until + 'T23:59:59').getTime() - Date.now()) / 86400000)
   return (
     <>
-      <div className="head"><h1>Sozlamalar</h1></div>
-      <section className="set-hero">
+      <div className={'head' + (mOpen ? ' m-hide' : '')}><h1>Sozlamalar</h1></div>
+      <section className={'set-hero' + (mOpen ? ' m-hide' : '')}>
         <span className="sh-av">{initials(shop.name)}</span>
         <div className="sh-t">
           <b>{shop.name}</b>
@@ -40,18 +48,21 @@ export function Settings() {
           {(shop.usd_rate ?? 0) > 0 && <span><small>1 $</small><b className="num">{money(shop.usd_rate!)}</b></span>}
         </div>
       </section>
-      <div className="cols">
+      <div className={'cols set-wrap' + (mOpen ? ' m-open' : '')}>
         <nav className="set-nav" aria-label="Sozlamalar bo'limlari">
           {secs.map((s) => (
-            <button key={s} onClick={() => setSec(s)} className={sec === s ? 'on' : ''} aria-current={sec === s ? 'page' : undefined}>
-              <span className="sn-ic"><Icon name={SEC_IC[s]} size={18} /></span><span className="sn-t"><b>{s}</b><small>{SEC_SUB[s]}</small></span>
+            <button key={s} onClick={() => { setSec(s); setMOpen(true); window.scrollTo(0, 0) }} className={sec === s ? 'on' : ''} aria-current={sec === s ? 'page' : undefined}>
+              <span className="sn-ic"><Icon name={SEC_IC[s]} size={18} /></span><span className="sn-t"><b>{s}</b><small>{SEC_SUB[s]}</small></span><span className="sn-go" aria-hidden><Icon name="chev" size={18} /></span>
             </button>
           ))}
         </nav>
-        <div style={{ flex: '999 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className="set-body" style={{ flex: '999 1 520px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div className="set-back"><button onClick={() => setMOpen(false)} aria-label="Sozlamalarga qaytish"><Icon name="chev" size={20} /></button><h1>{sec}</h1></div>
           {sec === "Do'kon" && <ShopSec />}
           {sec === 'Xodimlar' && <StaffSec />}
           {sec === 'Uskunalar' && <DevicesHw />}
+          {sec === 'Telegram' && <TelegramSec />}
+          {sec === 'AI yordamchi' && <AiPermsSec />}
           {sec === "Ko'rinish" && <ThemeSec />}
           {sec === 'Tarif va qurilmalar' && <PlanSec />}
         </div>
@@ -67,7 +78,7 @@ function ShopSec() {
   async function save() {
     try { await api.updateShop(shop.id, { ...f, phone: f.phone || null, address: f.address || null }); toast('Saqlandi'); await reload() } catch (e) { toast(errText(e), 'err') }
   }
-  return (
+  return (<>
     <section className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <h2>Do'kon ma'lumotlari</h2>
       <div className="grid2">
@@ -78,9 +89,8 @@ function ShopSec() {
         <label className="lb">Chek pastidagi yozuv<input className="fld" value={f.receipt_footer} onChange={(e) => setF({ ...f, receipt_footer: e.target.value })} /></label>
       </div>
       <div><button className="btn" onClick={save}>Saqlash</button></div>
-      <UsdRate />
     </section>
-  )
+  </>)
 }
 
 function StaffSec() {
@@ -224,6 +234,19 @@ function PlanSec() {
   async function askPlan(n: number) {
     try { await api.requestMore(shop.id, 'plan', n, null); setPendingPlan(n); toast(`${n}-versiya uchun so'rov adminga yuborildi`) } catch (e) { toast(errText(e), 'err') }
   }
+  const [buy, setBuy] = useState<number | null>(null)
+  if (v2On(shop)) return (
+    <>
+      <section className="card pad plan-now">
+        <div><small>Hozirgi tarif</small><b>{versionOf(shop).name}</b></div>
+        <div><small>Muddat</small><b className="num">{active ? `${dateOf(shop.paid_until)} gacha` : 'Tugagan'}</b></div>
+        <div><small>Qurilmalar</small><b className="num">{list.length} / {shop.device_limit}</b></div>
+      </section>
+      <TrialCard />
+      <PlanCards onBuy={setBuy} />
+      {buy && <PayModal plan={buy} onClose={() => setBuy(null)} />}
+    </>
+  )
   return (
     <>
       <section style={{ borderRadius: 16, background: 'var(--blue)', color: '#fff', padding: 22, display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>

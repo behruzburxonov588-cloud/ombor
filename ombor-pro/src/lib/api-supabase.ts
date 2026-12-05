@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, Shop, ShopRequest, StockLog } from './types'
+import type { UsdSync, AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, Shop, ShopRequest, StockLog } from './types'
 import { phoneDigits } from './format'
 
 const emailOf = (phone: string) => phoneDigits(phone) + '@ombor.pro'
@@ -70,6 +70,17 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('create_shop', { p_name: name, p_type: type, p_code: code, p_owner_name: ownerName, p_phone: phone }))
     },
     async updateShop(shopId, patch) { must(await sb.from('shops').update(patch).eq('id', shopId)) },
+    async aiChat(shopId, messages) {
+      const { data, error } = await sb.functions.invoke('ai-chat', { body: { shop_id: shopId, messages } })
+      if (error) {
+        let m = "AI bilan aloqa bo'lmadi. Qayta urinib ko'ring"
+        try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* */ }
+        throw new Error(m)
+      }
+      return data as { text: string; left: number }
+    },
+    async syncUsd(shopId) { return must(await sb.rpc('sync_usd_rate', { p_shop: shopId })) as UsdSync },
+    async setUsdMode(shopId, auto, markup) { return must(await sb.rpc('set_usd_mode', { p_shop: shopId, p_auto: auto, p_markup: markup })) as UsdSync },
     async setUsdRate(shopId, rate) { return Number(must(await sb.rpc('set_usd_rate', { p_shop: shopId, p_rate: rate }))) || 0 },
     async registerDevice(shopId, k, name) {
       return must(await sb.rpc('register_device', { p_shop: shopId, p_key: k, p_name: name })) as 'ok' | 'limit'

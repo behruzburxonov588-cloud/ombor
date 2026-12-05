@@ -105,7 +105,7 @@ export function createLocalApi(): Api {
       const u = need()
       if (!/^OMB-/i.test(code.trim())) throw new Error("Aktivatsiya kodi noto'g'ri. Namuna rejimida OMB-TEST-0001 ni kiriting")
       const shop: Shop = { id: id(), name, shop_type: type, phone, address: null, device_limit: 3,
-        paid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), blocked: false, receipt_footer: 'Xaridingiz uchun rahmat!' }
+        paid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), blocked: false, receipt_footer: 'Xaridingiz uchun rahmat!', plan: Number(localStorage.getItem('ombor-demo-plan') || 2) }
       db.shops.push(shop)
       db.members.push({ shop_id: shop.id, user_id: u.id, role: 'owner', full_name: ownerName, phone, active: true })
       db.products.push(...demoProducts(shop.id, type))
@@ -117,6 +117,26 @@ export function createLocalApi(): Api {
       save(); emit()
     },
     async updateShop(shopId, patch) { const s = db.shops.find((x) => x.id === shopId); if (s) Object.assign(s, patch); save() },
+    async aiChat(_shopId, messages) {
+      // Namuna rejimi: haqiqiy AI oynasini sinash uchun soxta javob
+      await new Promise((r) => setTimeout(r, 700))
+      const q = messages[messages.length - 1].text.toLowerCase()
+      if (q.includes('xato')) throw new Error('Bugungi AI savollar chegarasi tugadi (100 ta). Ertaga yana ishlaydi')
+      return { left: 97, text: q.includes('foyda')
+        ? "Bugun soat 19:10 gacha **14 ta chek**, savdo **1 250 000 so'm**.\nTovardan foyda: **218 500 so'm** (17% ustama).\n\nEng ko'p foyda keltirgan tovarlar:\n- Coca-Cola 1,5 l: 46 ta, +115 000 so'm\n- Shakar: 12 kg, +30 000 so'm\n\nKechagi shu vaqtdan **12% ko'p**."
+        : "Kam qolgan tovarlar:\n- **Shakar**: 3 kg qoldi, kuniga ~6 kg sotilyapti. **50 kg** buyurtma qiling.\n- **Sut 1 l**: 5 ta qoldi. **60 ta** oling.\n\nBuyurtmani Mahsulotlar → Tovar qabul qilish bo'limida kiritasiz." }
+    },
+    async syncUsd(shopId) {
+      // Namuna rejimi: Markaziy bank kursi o'rniga taxminiy qiymat
+      const s = db.shops.find((x) => x.id === shopId)!
+      const cbu = 12034.56
+      if (s.usd_auto === undefined) s.usd_auto = true
+      let changed = 0
+      if (s.usd_auto) { const nr = Math.round(cbu + (s.usd_markup ?? 0)); if (s.usd_rate !== nr) { changed = await this.setUsdRate(shopId, nr); s.usd_auto = true; s.usd_updated_at = now(); save() } }
+      const hist = [11968.2, 11985.4, 12002.9, 11994.1, 12010.7, 12021.3, cbu].map((v, i) => ({ d: new Date(Date.now() - (6 - i) * 86400000).toISOString().slice(0, 10), v }))
+      return { cbu, date: new Date().toLocaleDateString('ru-RU'), rate: s.usd_rate ?? 0, auto: !!s.usd_auto, markup: s.usd_markup ?? 0, changed, hist }
+    },
+    async setUsdMode(shopId, auto, markup) { const s = db.shops.find((x) => x.id === shopId)!; s.usd_auto = auto; s.usd_markup = markup; save(); return this.syncUsd(shopId) },
     async setUsdRate(shopId, rate) {
       const s = db.shops.find((x) => x.id === shopId); if (s) s.usd_rate = rate
       let n = 0

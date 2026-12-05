@@ -5,6 +5,7 @@ import { money, qty } from '../lib/format'
 import { useShop } from '../session'
 import { Thumb } from '../components/Thumb'
 import { ProductsHeader } from '../components/ProductsTabs'
+import { Stat } from '../components/Stat'
 
 const DAYS: [number, string][] = [[7, '7 kun'], [30, '30 kun'], [90, '3 oy']]
 const daysAgo = (iso: string | null) => iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 86400000) : null
@@ -40,11 +41,11 @@ export function Analysis() {
       </div>
       {err && <div className="banner err">{err}</div>}
       {!list ? <div className="card empty">Hisoblanmoqda…</div> : <>
-        <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 14 }}>
-          <div className="card pad"><div className="muted">Mahsulot turlari</div><b className="num" style={{ fontSize: 26 }}>{d.count}</b></div>
-          <div className="card pad"><div className="muted">Ombordagi tovar (sotuv narxida)</div><b className="num" style={{ fontSize: 22 }}>{money(d.valSell)}</b>{owner && <div className="muted num" style={{ fontSize: 13 }}>kelish narxida {money(d.valBuy)}</div>}</div>
-          <div className="card pad" style={{ background: 'var(--gold-l)', color: 'var(--gold-d)' }}><div>Kam qolgan</div><b className="num" style={{ fontSize: 26 }}>{d.low.length}</b></div>
-          <div className="card pad" style={{ background: 'var(--red-l)', color: 'var(--red)' }}><div>Tugagan</div><b className="num" style={{ fontSize: 26 }}>{d.out.length}</b></div>
+        <div className="stats">
+          <Stat icon="box" label="Mahsulot turlari" value={d.count} sub="omborda bor" />
+          <Stat icon="wallet" tone="teal" label="Ombordagi tovar" value={money(d.valSell)} sub={owner ? `sotuv narxida · kelishi ${money(d.valBuy)}` : 'sotuv narxida'} />
+          <Stat icon="alert" tone="gold" label="Kam qolgan" value={d.low.length} sub="buyurtma qilish kerak" />
+          <Stat icon="x" tone="red" label="Tugagan" value={d.out.length} sub="omborda qolmagan" />
         </div>
 
         <section className="card" style={{ overflow: 'hidden' }}>

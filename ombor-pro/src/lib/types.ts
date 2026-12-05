@@ -17,7 +17,13 @@ export interface Shop {
   plan?: number
   admin_note?: string | null
   usd_rate?: number   // 1 $ necha so'm (0 = dollar ishlatilmaydi)
+  usd_auto?: boolean  // Markaziy bank kursi bo'yicha o'zi yangilanadi
+  usd_markup?: number // Markaziy bank kursiga qo'shiladigan ustama (so'm)
+  usd_updated_at?: string | null
 }
+
+/** Markaziy bank kursi bilan moslash natijasi */
+export interface UsdSync { cbu: number | null; date: string | null; rate: number; auto: boolean; markup: number; changed: number; hist?: { d: string; v: number }[] }
 
 export interface Membership { shop: Shop; role: Role }
 

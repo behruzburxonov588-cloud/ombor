@@ -154,7 +154,7 @@ export function Receive() {
       </section>
 
       <form className="card pad recv-form" onSubmit={add}>
-        <div className="recv-head"><div className="recv-step">2</div><b>Tovarni yozing va <kbd>Enter</kbd> bosing</b><span className="muted">Faqat nomi va sotuv narxi majburiy</span></div>
+        <div className="recv-head"><div className="recv-step">2</div><b>Tovarni yozing<span className="hide-sm"> va <kbd>Enter</kbd> bosing</span></b><span className="muted">Faqat nomi va sotuv narxi majburiy</span></div>
         {kind.cats.length > 0 && (
           <div className="cat-row" role="tablist" aria-label="Turkum">
             {kind.cats.map((c) => <button type="button" key={c.id} role="tab" aria-selected={d.cat === c.id} className={'chip' + (d.cat === c.id ? ' on' : '')} onClick={() => pickCat(c.id)}>{c.label}</button>)}
@@ -173,7 +173,9 @@ export function Receive() {
             <span style={{ display: 'flex', gap: 6 }}><input className="fld num" inputMode="decimal" disabled={szSum > 0} value={szSum > 0 ? String(szSum) : d.q} onChange={(e) => setD({ ...d, q: e.target.value })} />
               {kind.scale && isKg && scale.weight > 0 && <button type="button" className="btn soft" onClick={() => setD({ ...d, q: qty(scale.weight) })}>Tarozi</button>}</span>
           </label>
-          {units.length > 1 ? <div className="lb rg-unit">Birlik<Chips ariaLabel="Birlik" value={d.unit} onChange={(v) => setD({ ...d, unit: v })} options={UNITS.filter((u) => units.includes(u.id)).map((u) => ({ value: u.id, label: u.label }))} /></div> : <span className="rg-unit" />}
+          {units.length > 1 ? <div className="lb rg-unit">Birlik{units.length <= 3
+            ? <Chips ariaLabel="Birlik" value={d.unit} onChange={(v) => setD({ ...d, unit: v })} options={UNITS.filter((u) => units.includes(u.id)).map((u) => ({ value: u.id, label: u.label }))} />
+            : <Picker ariaLabel="Birlik" title="O'lchov birligi" value={d.unit} onChange={(v) => setD({ ...d, unit: v })} options={UNITS.filter((u) => units.includes(u.id)).map((u) => ({ value: u.id, label: u.label }))} />}</div> : <span className="rg-unit" />}
           <label className="lb rg-buy">{isKg ? 'Kirim, 1 kg' : 'Kirim narxi'}<MoneyInput ariaLabel="Kirim narxi" value={d.buy} onChange={(v) => setD({ ...d, buy: v })} cur={d.cur} onCur={setCur} usd={showUsd} rate={rate} /></label>
           <label className="lb rg-sell">{isKg ? 'Sotuv, 1 kg' : 'Sotuv narxi'}<MoneyInput ariaLabel="Sotuv narxi" value={d.sell} onChange={(v) => setD({ ...d, sell: v })} cur={d.cur} onCur={setCur} usd={showUsd} rate={rate} sell /></label>
           <div className={'rg-prof num' + (pf == null ? ' none' : pf < 0 ? ' neg' : '')}>
