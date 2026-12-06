@@ -79,7 +79,14 @@ export function createSupabaseApi(url: string, key: string): Api {
       }
       return data as { text: string; left: number }
     },
-    async syncUsd(shopId) { return must(await sb.rpc('sync_usd_rate', { p_shop: shopId })) as UsdSync },
+    async syncUsd(shopId) {
+      // Avtomatik kurs bazada yoqilmagan bo'lsa, har safar so'ramaslik uchun 1 soat eslab qolinadi
+      const k = 'ombor-usd-off'
+      if (Number(localStorage.getItem(k) || 0) > Date.now()) throw new Error('Avtomatik kurs yoqilmagan')
+      const r = await sb.rpc('sync_usd_rate', { p_shop: shopId })
+      if (r.error && (r.status === 404 || /not find|does not exist/i.test(r.error.message))) { try { localStorage.setItem(k, String(Date.now() + 3600000)) } catch { /* */ } }
+      return must(r) as UsdSync
+    },
     async setUsdMode(shopId, auto, markup) { return must(await sb.rpc('set_usd_mode', { p_shop: shopId, p_auto: auto, p_markup: markup })) as UsdSync },
     async setUsdRate(shopId, rate) { return Number(must(await sb.rpc('set_usd_rate', { p_shop: shopId, p_rate: rate }))) || 0 },
     async registerDevice(shopId, k, name) {

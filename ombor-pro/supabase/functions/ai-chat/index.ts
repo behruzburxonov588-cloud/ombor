@@ -8,7 +8,13 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 }
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...CORS, 'Content-Type': 'application/json; charset=utf-8' } })
-const MODELS = ['gemini-flash-latest', 'gemini-2.5-flash']
+// Tez javob uchun yangi modellar: avval eng tezi (lite), keyin flash. Fikrlash minimal.
+// Agar model fikrlash sozlamasini qabul qilmasa (400), shu modelni sozlamasiz qayta so'raymiz.
+const MODELS: { id: string; cfg: Record<string, unknown> }[] = [
+  { id: 'gemini-flash-lite-latest', cfg: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+  { id: 'gemini-flash-latest', cfg: { thinkingConfig: { thinkingLevel: 'minimal' } } },
+]
+const TIMEOUT_MS = 20000
 
 const RULES = `Sen "Ombor Pro" do'kon dasturidagi yordamchisan. Faqat o'zbek tilida (lotin yozuvida), oddiy va qisqa gapir.
 Do'kon egasi yoki sotuvchi bilan gaplashyapsan; ular texnik odam emas.
@@ -41,19 +47,29 @@ Deno.serve(async (req) => {
   const contents = msgs.map((m) => ({ role: m.role === 'user' ? 'user' : 'model', parts: [{ text: m.text.slice(0, 1500) }] }))
   const sys = `${RULES}\n\nDO'KON MA'LUMOTLARI (JSON, so'm hisobida):\n${JSON.stringify(data.ctx)}`
   let lastErr = ''
+  const call = async (id: string, cfg: Record<string, unknown>) => {
+    const t0 = Date.now()
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${id}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+      body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.3, maxOutputTokens: 800, ...cfg } }),
+    })
+    const raw = await r.text()
+    console.log('gemini', id, JSON.stringify(cfg), r.status, Date.now() - t0, 'ms', r.ok ? '' : raw.slice(0, 200))
+    return { r, raw }
+  }
   for (const model of MODELS) {
     try {
-      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({ system_instruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.3, maxOutputTokens: 900 } }),
-      })
-      if (!r.ok) { lastErr = `${r.status}`; if (r.status === 429) return json({ error: "AI hozir band. Bir daqiqadan keyin qayta so'rang", left: data.qoldi }, 429); continue }
-      const j = await r.json()
-      const text = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? '').join('').trim()
+      let { r, raw } = await call(model.id, model.cfg)
+      if (r.status === 400) ({ r, raw } = await call(model.id, {}))
+      if (r.status === 429) return json({ error: "AI hozir band. Bir daqiqadan keyin qayta so'rang", left: data.qoldi }, 429)
+      if (!r.ok) { lastErr = `${r.status}`; continue }
+      const j = JSON.parse(raw)
+      const text = (j.candidates?.[0]?.content?.parts ?? []).filter((p: { thought?: boolean }) => !p.thought).map((p: { text?: string }) => p.text ?? '').join('').trim()
       if (text) return json({ text, left: data.qoldi })
       lastErr = 'empty'
-    } catch (e) { lastErr = String(e).slice(0, 100) }
+    } catch (e) { lastErr = String(e).slice(0, 100); console.log('gemini xato', model.id, lastErr) }
   }
   return json({ error: "AI javob bera olmadi. Qayta urinib ko'ring", code: lastErr, left: data.qoldi }, 502)
 })
