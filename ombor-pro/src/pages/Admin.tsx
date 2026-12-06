@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { api, errText } from '../lib/api'
 import type { AdminCode, AdminShop, Device, Member, ShopRequest } from '../lib/types'
 import { dateOf, formatPhone, money, shopTypeName } from '../lib/format'
-import { planOf, versionOf } from '../lib/plan'
+import { planOf, versionOf, aiDaysLeft, AI_PRICE } from '../lib/plan'
 import { VersionCards } from '../components/VersionCards'
 import { Icon } from '../components/Icon'
 import { reqText } from '../components/RequestBox'
@@ -165,6 +165,12 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
   const [limit, setLimit] = useState(s.device_limit)
   const [until, setUntil] = useState(s.paid_until)
   const [note, setNote] = useState(s.admin_note ?? '')
+  const [ai, setAi] = useState<string | null>(s.ai_until ?? null)
+  const aiLeft = aiDaysLeft({ ai_until: ai })
+  async function setAiUntil(v: string | null) {
+    try { await api.adminSetAi(s.id, v); setAi(v); toast(v ? `AI ${dateOf(v)} gacha yoqildi` : "AI o'chirildi"); onChanged() } catch (e) { toast(errText(e), 'err') }
+  }
+  const aiPlus = (months: number, days = 0) => { const d = new Date(Math.max(Date.now(), ai ? Date.parse(ai) : 0)); d.setMonth(d.getMonth() + months); d.setDate(d.getDate() + days); return d.toISOString().slice(0, 10) }
   const [devs, setDevs] = useState<Device[]>([])
   const [mems, setMems] = useState<Member[]>([])
   const loadSub = () => { api.devices(s.id).then(setDevs).catch(() => {}); api.members(s.id).then(setMems).catch(() => {}) }
@@ -193,7 +199,21 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
           <b>Versiya</b>
           <VersionCards current={planOf(s)} picked={plan} onPick={setPlan} />
           {plan !== planOf(s) && <div className="banner">Versiya {planOf(s)} → {plan}. O'zgarish "Saqlash" bosilganda kuchga kiradi.</div>}
-          {plan >= 2 && <div className="banner" style={{ background: 'var(--blue-l)', color: 'var(--blue)', borderColor: 'transparent' }}><Icon name="spark" />2-versiyada hozir AI yordamchi ishlaydi. Qolgan imkoniyatlar tayyor bo'lishi bilan shu do'konda o'zi yoqiladi.</div>}
+          {plan >= 2 && <div className="banner" style={{ background: 'var(--blue-l)', color: 'var(--blue)', borderColor: 'transparent' }}><Icon name="clock" />2-versiya imkoniyatlari tayyor bo'lishi bilan shu do'konda o'zi yoqiladi.</div>}
+        </section>
+
+        <section className="ai-adm">
+          <div className="aa-h">
+            <span className="ais-ic"><Icon name="spark" size={17} /></span>
+            <div style={{ flex: 1, minWidth: 0 }}><b>AI yordamchi</b><small className="num">{money(AI_PRICE)} so'm / oy</small></div>
+            {aiLeft == null ? <span className="tag bad">O'chiq</span> : <span className={'tag ' + (aiLeft <= 2 ? 'warn' : 'ok')}>{dateOf(ai!)} gacha · {aiLeft} kun</span>}
+          </div>
+          <div className="row">
+            <button className="chip" onClick={() => setAiUntil(aiPlus(1))}>+1 oy</button>
+            <button className="chip" onClick={() => setAiUntil(aiPlus(3))}>+3 oy</button>
+            <button className="chip" onClick={() => setAiUntil(aiPlus(0, 7))}>+7 kun sinov</button>
+            {aiLeft != null && <button className="chip" style={{ color: 'var(--red)' }} onClick={() => setAiUntil(null)}>O'chirish</button>}
+          </div>
         </section>
 
         <div className="grid2">

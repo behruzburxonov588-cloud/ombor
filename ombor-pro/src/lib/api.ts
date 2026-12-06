@@ -1,4 +1,4 @@
-import type { Installment, UsdSync,
+import type { Installment, UsdSync, AiReply,
   AdminCode, AdminShop, ReceiptDoc, CartLine, Contact, ContactKind, Device, HistoryRow, Member, Membership, PayMethod,
   Product, ProfitReport, ReceiveRow, Sale, Shop, StockLog, Expense, ShopRequest, ProductStat, TodayStats, User,
 } from './types'
@@ -20,7 +20,8 @@ export interface Api {
   updateShop(shopId: string, patch: Partial<Shop>): Promise<void>
   setUsdRate(shopId: string, rate: number): Promise<number>
   // AI yordamchi (Gemini, 2-versiya)
-  aiChat(shopId: string, messages: { role: 'user' | 'model'; text: string }[]): Promise<{ text: string; left: number }>
+  aiUsedToday(shopId: string): Promise<number>
+  aiChat(shopId: string, messages: { role: 'user' | 'model'; text: string }[], media?: { mime: string; data: string } | null): Promise<AiReply>
   syncUsd(shopId: string): Promise<UsdSync>
   setUsdMode(shopId: string, auto: boolean, markup: number): Promise<UsdSync>
   registerDevice(shopId: string, key: string, name: string): Promise<'ok' | 'limit'>
@@ -57,11 +58,12 @@ export interface Api {
   sellInstallment(shopId: string, lines: CartLine[], contactId: string, down: number, downMethod: 'cash' | 'card', months: number, first: string): Promise<{ number: number; total: number; monthly: number; rest: number }>
   installments(shopId: string, contactId?: string): Promise<Installment[]>
   history(shopId: string, contact: Contact): Promise<HistoryRow[]>
-  requestMore(shopId: string, kind: 'device' | 'extend' | 'plan', amount: number, note: string | null): Promise<void>
+  requestMore(shopId: string, kind: 'device' | 'extend' | 'plan' | 'ai', amount: number, note: string | null): Promise<void>
   myRequests(shopId: string): Promise<ShopRequest[]>
   // admin
   adminRequests(): Promise<ShopRequest[]>
   adminDecide(id: string, ok: boolean): Promise<void>
+  adminSetAi(shopId: string, until: string | null): Promise<void>
   adminUpdateShop(shopId: string, patch: { plan?: number; device_limit?: number; paid_until?: string; note?: string }): Promise<void>
   adminCodes(): Promise<AdminCode[]>
   adminDeleteCode(code: string): Promise<void>

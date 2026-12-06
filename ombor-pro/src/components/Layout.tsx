@@ -9,6 +9,7 @@ import { USD_TYPES } from '../lib/usd'
 import { v2On, aiOn } from '../lib/plan'
 import { AiButton } from '../v2/Ai'
 import { MeMenu, SideDrawer } from './AccountMenu'
+import { FxPopup, FxRow } from './FxPopup'
 
 export function Layout({ children }: { children: ReactNode }) {
   const { shop, role, reload } = useShop()
@@ -53,6 +54,7 @@ export function Layout({ children }: { children: ReactNode }) {
         </nav>
         {aiOn(shop) && <button className="ai-side" onClick={() => window.dispatchEvent(new Event('ombor-ai'))}><span className="ais-ic"><Icon name="spark" size={17} /></span><span><b>AI yordamchi</b><small>Savol bering</small></span></button>}
         {today && <div className="today"><small>Bugungi savdo</small><b className="num" key={today.total}>{money(today.total)} <em>so'm</em></b><span className="num">{today.count} ta chek</span></div>}
+        <FxRow className="side-fx" />
         <MeMenu />
         {aiOn(shop) && <button className="m-ai" aria-label="AI yordamchi" onClick={() => window.dispatchEvent(new Event('ombor-ai'))}><Icon name="spark" size={20} /></button>}
       </aside>
@@ -62,6 +64,7 @@ export function Layout({ children }: { children: ReactNode }) {
         <div className="page" key={loc.pathname.split('/')[1]}>{children}</div>
       </main>
       {aiOn(shop) && <AiButton />}
+      <FxPopup />
       {menu && <SideDrawer today={today} onClose={() => setMenu(false)} />}
     </div>
   )

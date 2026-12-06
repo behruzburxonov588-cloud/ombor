@@ -17,12 +17,17 @@ export interface Shop {
   plan?: number
   admin_note?: string | null
   usd_rate?: number   // 1 $ necha so'm (0 = dollar ishlatilmaydi)
+  ai_until?: string | null // AI yordamchi shu sanagacha ishlaydi (sinov yoki to'langan)
   usd_auto?: boolean  // Markaziy bank kursi bo'yicha o'zi yangilanadi
   usd_markup?: number // Markaziy bank kursiga qo'shiladigan ustama (so'm)
   usd_updated_at?: string | null
 }
 
 /** Markaziy bank kursi bilan moslash natijasi */
+/** AI javobi: matn, eshitilgan gap (ovoz) va kirim qoralamasi */
+export interface AiRecvItem { name: string; qty: number; unit: string; buy?: number | null; sell?: number | null }
+export interface AiReply { text: string; left: number; heard?: string | null; receive?: { supplier?: string | null; items: AiRecvItem[] } | null }
+
 export interface UsdSync { cbu: number | null; date: string | null; rate: number; auto: boolean; markup: number; changed: number; hist?: { d: string; v: number }[] }
 
 export interface Membership { shop: Shop; role: Role }
@@ -98,7 +103,7 @@ export interface ProfitItem { name: string; unit: string; qty: number; revenue: 
 export interface ProfitReport { revenue: number; cost: number; profit: number; expenses: number; net: number; count: number; items: ProfitItem[] }
 export interface StockLog { id: string; kind: 'kirim' | 'sotuv' | 'tuzatish' | 'yangi' | 'qaytdi'; delta: number; stock_after: number; price: number | null; note: string | null; created_at: string }
 export interface Expense { id: string; amount: number; category: string; note: string | null; created_at: string }
-export interface ShopRequest { id: string; shop_id: string; shop_name?: string; owner_phone?: string | null; kind: 'device' | 'extend' | 'plan'; amount: number; note: string | null; status: 'pending' | 'approved' | 'rejected'; created_at: string }
+export interface ShopRequest { id: string; shop_id: string; shop_name?: string; owner_phone?: string | null; kind: 'device' | 'extend' | 'plan' | 'ai'; amount: number; note: string | null; status: 'pending' | 'approved' | 'rejected'; created_at: string }
 export interface ProductStat { id: string; name: string; unit: string; stock: number; min_stock: number; sell_price: number; buy_price: number | null; photo_url: string | null; sold: number; revenue: number; profit: number | null; last_sold: string | null; last_sold_ever: string | null }
 
 /** Muddatli to'lov jadvali: boshlang'ich to'lovdan keyin qolgani oyma-oy */

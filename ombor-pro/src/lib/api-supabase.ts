@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
 import type { Api } from './api'
-import type { UsdSync, AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, Shop, ShopRequest, StockLog } from './types'
+import type { UsdSync, AiReply, AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, Shop, ShopRequest, StockLog } from './types'
 import { phoneDigits } from './format'
 
 const emailOf = (phone: string) => phoneDigits(phone) + '@ombor.pro'
@@ -70,14 +70,19 @@ export function createSupabaseApi(url: string, key: string): Api {
       must(await sb.rpc('create_shop', { p_name: name, p_type: type, p_code: code, p_owner_name: ownerName, p_phone: phone }))
     },
     async updateShop(shopId, patch) { must(await sb.from('shops').update(patch).eq('id', shopId)) },
-    async aiChat(shopId, messages) {
-      const { data, error } = await sb.functions.invoke('ai-chat', { body: { shop_id: shopId, messages } })
+    async aiUsedToday(shopId) {
+      const day = new Date(Date.now() + 5 * 3600000).toISOString().slice(0, 10)
+      const { data } = await sb.from('ai_usage').select('used').eq('shop_id', shopId).eq('day', day).maybeSingle()
+      return Number(data?.used ?? 0)
+    },
+    async aiChat(shopId, messages, media) {
+      const { data, error } = await sb.functions.invoke('ai-chat', { body: { shop_id: shopId, messages, media: media ?? undefined } })
       if (error) {
         let m = "AI bilan aloqa bo'lmadi. Qayta urinib ko'ring"
         try { const j = await (error as { context?: Response }).context?.json(); if (j?.error) m = j.error } catch { /* */ }
         throw new Error(m)
       }
-      return data as { text: string; left: number }
+      return data as AiReply
     },
     async syncUsd(shopId) {
       // Avtomatik kurs bazada yoqilmagan bo'lsa, har safar so'ramaslik uchun 1 soat eslab qolinadi
@@ -250,6 +255,7 @@ export function createSupabaseApi(url: string, key: string): Api {
       const rows = must(await sb.rpc('admin_overview')) as Record<string, unknown>[]
       return (rows ?? []).map((r) => ({ ...(r as unknown as AdminShop), today_total: num(r.today_total), month_total: num(r.month_total), today_count: num(r.today_count), device_count: num(r.device_count) }))
     },
+    async adminSetAi(shopId, until) { must(await sb.rpc('admin_set_ai', { p_shop: shopId, p_until: until })) },
     async adminUpdateShop(shopId, p) {
       must(await sb.rpc('admin_update_shop', { p_shop: shopId, p_plan: p.plan ?? null, p_device_limit: p.device_limit ?? null, p_paid_until: p.paid_until ?? null, p_note: p.note ?? null }))
     },

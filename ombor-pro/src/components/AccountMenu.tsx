@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 import { Logo } from './Logo'
+import { FxRow } from './FxPopup'
 import { api } from '../lib/api'
 import { formatPhone, initials, money } from '../lib/format'
 import { v2On, aiOn, versionOf } from '../lib/plan'
@@ -54,6 +55,7 @@ export function SideDrawer({ onClose, today }: { onClose: () => void; today: { t
         </div>
 
         <div className="dr-scroll">
+          <FxRow className="dr-fx" onOpen={onClose} />
           {aiOn(shop) && <button className="dr-ai" onClick={() => { onClose(); window.dispatchEvent(new Event('ombor-ai')) }}>
             <span className="ais-ic"><Icon name="spark" size={18} /></span><span><b>AI yordamchi</b><small>Savol bering yoki kirim qo'shing</small></span><Icon name="chev" size={18} />
           </button>}

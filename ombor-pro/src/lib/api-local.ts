@@ -105,7 +105,7 @@ export function createLocalApi(): Api {
       const u = need()
       if (!/^OMB-/i.test(code.trim())) throw new Error("Aktivatsiya kodi noto'g'ri. Namuna rejimida OMB-TEST-0001 ni kiriting")
       const shop: Shop = { id: id(), name, shop_type: type, phone, address: null, device_limit: 3,
-        paid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), blocked: false, receipt_footer: 'Xaridingiz uchun rahmat!', plan: Number(localStorage.getItem('ombor-demo-plan') || 2) }
+        paid_until: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10), blocked: false, receipt_footer: 'Xaridingiz uchun rahmat!', ai_until: new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10), plan: Number(localStorage.getItem('ombor-demo-plan') || 2) }
       db.shops.push(shop)
       db.members.push({ shop_id: shop.id, user_id: u.id, role: 'owner', full_name: ownerName, phone, active: true })
       db.products.push(...demoProducts(shop.id, type))
@@ -117,10 +117,19 @@ export function createLocalApi(): Api {
       save(); emit()
     },
     async updateShop(shopId, patch) { const s = db.shops.find((x) => x.id === shopId); if (s) Object.assign(s, patch); save() },
-    async aiChat(_shopId, messages) {
+    async aiUsedToday() { return 3 },
+    async aiChat(_shopId, messages, media) {
       // Namuna rejimi: haqiqiy AI oynasini sinash uchun soxta javob
       await new Promise((r) => setTimeout(r, 700))
       const q = messages[messages.length - 1].text.toLowerCase()
+      if (media || q.includes('keldi')) return { left: 96, heard: media?.mime.startsWith('audio') ? "20 ta Coca-Cola 10 500 dan, 12 ta Fanta 10 mingdan keldi, Baraka Savdodan" : null,
+        text: media?.mime.startsWith('image') ? "Yuk xatini o'qidim: 4 ta tovar. Sariq joylarni tekshirib saqlang." : "3 ta tovarni ajratdim, tekshirib saqlang.",
+        receive: { supplier: 'Baraka Savdo', items: [
+          { name: 'Coca-Cola 1,5 l', qty: 20, unit: 'dona', buy: 10500, sell: null },
+          { name: 'Fanta 1,5 l', qty: 12, unit: 'dona', buy: 10000, sell: 12500 },
+          { name: 'Pepsi 2 l', qty: 12, unit: 'dona', buy: 13500, sell: null },
+          ...(media?.mime.startsWith('image') ? [{ name: 'Suv Hydrolife 1,5 l', qty: 24, unit: 'dona', buy: 2800, sell: 4000 }] : []),
+        ] } }
       if (q.includes('xato')) throw new Error('Bugungi AI savollar chegarasi tugadi (100 ta). Ertaga yana ishlaydi')
       return { left: 97, text: q.includes('foyda')
         ? "Bugun soat 19:10 gacha **14 ta chek**, savdo **1 250 000 so'm**.\nTovardan foyda: **218 500 so'm** (17% ustama).\n\nEng ko'p foyda keltirgan tovarlar:\n- Coca-Cola 1,5 l: 46 ta, +115 000 so'm\n- Shakar: 12 kg, +30 000 so'm\n\nKechagi shu vaqtdan **12% ko'p**."
@@ -343,9 +352,10 @@ export function createLocalApi(): Api {
     async adminDecide(rid, ok) {
       const r = (db.requests ?? []).find((x) => x.id === rid); if (!r || r.status !== 'pending') return
       const s = db.shops.find((x) => x.id === r.shop_id)
-      if (ok && s) { if (r.kind === 'device') s.device_limit += r.amount; else if (r.kind === 'plan') s.plan = Math.min(3, Math.max(s.plan ?? 1, r.amount)); else { const d = new Date(Math.max(Date.now(), new Date(s.paid_until).getTime())); d.setMonth(d.getMonth() + r.amount); s.paid_until = d.toISOString().slice(0, 10) } }
+      if (ok && s) { if (r.kind === 'device') s.device_limit += r.amount; else if (r.kind === 'plan') s.plan = Math.min(3, Math.max(s.plan ?? 1, r.amount)); else if (r.kind === 'ai') { const d = new Date(Math.max(Date.now(), s.ai_until ? Date.parse(s.ai_until) : 0)); d.setMonth(d.getMonth() + r.amount); s.ai_until = d.toISOString().slice(0, 10) } else { const d = new Date(Math.max(Date.now(), new Date(s.paid_until).getTime())); d.setMonth(d.getMonth() + r.amount); s.paid_until = d.toISOString().slice(0, 10) } }
       r.status = ok ? 'approved' : 'rejected'; save()
     },
+    async adminSetAi(shopId, until) { const s = db.shops.find((x) => x.id === shopId); if (s) s.ai_until = until; save() },
     async adminUpdateShop(shopId, p) {
       const s = db.shops.find((x) => x.id === shopId); if (!s) return
       if (p.plan) s.plan = p.plan; if (p.device_limit) s.device_limit = Math.max(1, p.device_limit); if (p.paid_until) s.paid_until = p.paid_until
