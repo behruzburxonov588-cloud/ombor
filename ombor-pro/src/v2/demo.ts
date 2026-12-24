@@ -18,7 +18,7 @@ export const CUSTOMERS: Customer[] = N.map((name, i) => {
     debt: i === 0 ? 450000 : i === 5 ? 1200000 : 0, since: ['2026-03-04', '2026-11-28', '2026-04-17', '2026-05-02', '2026-12-05', '2026-06-21', '2026-03-11', '2026-12-03', '2026-07-30', '2026-08-15', '2026-05-26', '2026-12-05', '2026-06-08', '2026-10-19', '2026-03-29', '2026-09-03'][i] }
 })
 
-export const level = (c: Customer) => c.spent >= 5000000 ? { id: 'gold', name: 'Oltin', pct: 3 } : c.spent >= 1500000 ? { id: 'silver', name: 'Kumush', pct: 2 } : { id: 'base', name: 'Oddiy', pct: 1 }
+export const level = (c: { spent: number }) => c.spent >= 5000000 ? { id: 'gold', name: 'Oltin', pct: 3 } : c.spent >= 1500000 ? { id: 'silver', name: 'Kumush', pct: 2 } : { id: 'base', name: 'Oddiy', pct: 1 }
 
 export interface Shift { id: string; who: string; open: string; close: string | null; start: number; cash: number; card: number; debt: number; back: number; off: number; out: number; counted: number | null; checks: number }
 export const SHIFTS: Shift[] = [

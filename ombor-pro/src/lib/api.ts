@@ -1,6 +1,6 @@
 import type { Installment, UsdSync, AiReply,
   AdminCode, AdminShop, ReceiptDoc, CartLine, Contact, ContactKind, Device, HistoryRow, Member, Membership, PayMethod,
-  Product, ProfitReport, ReceiveRow, Sale, Shop, StockLog, Expense, ShopRequest, ProductStat, TodayStats, User,
+  Product, ProfitReport, ReceiveRow, Sale, Shop, StockLog, Expense, ShopRequest, ProductStat, TodayStats, User, CustomerStat, StaffStat, HeatCell,
 } from './types'
 import { SUPABASE_ANON_KEY, SUPABASE_URL } from '../config'
 import { createSupabaseApi } from './api-supabase'
@@ -58,6 +58,10 @@ export interface Api {
   sellInstallment(shopId: string, lines: CartLine[], contactId: string, down: number, downMethod: 'cash' | 'card', months: number, first: string): Promise<{ number: number; total: number; monthly: number; rest: number }>
   installments(shopId: string, contactId?: string): Promise<Installment[]>
   history(shopId: string, contact: Contact): Promise<HistoryRow[]>
+  // 2-versiya hisobotlari (faqat o'qish)
+  v2Customers(shopId: string): Promise<CustomerStat[]>
+  v2Staff(shopId: string, from: Date, to: Date): Promise<StaffStat[]>
+  v2Heat(shopId: string, from: Date, to: Date): Promise<HeatCell[]>
   requestMore(shopId: string, kind: 'device' | 'extend' | 'plan' | 'ai', amount: number, note: string | null): Promise<void>
   myRequests(shopId: string): Promise<ShopRequest[]>
   // admin

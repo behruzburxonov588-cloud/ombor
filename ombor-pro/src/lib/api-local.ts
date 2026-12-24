@@ -1,7 +1,8 @@
 // Namuna rejimi: Supabase ulanmaguncha ilova shu brauzerning xotirasida ishlaydi.
 import type { Api } from './api'
-import type { Contact, Installment, Device, Expense, Member, Product, Sale, Shop, StockLog, ShopRequest, User } from './types'
+import type { Contact, Installment, Device, Expense, Member, Product, Sale, Shop, StockLog, ShopRequest, User, HeatCell, StaffStat } from './types'
 import { phoneDigits } from './format'
+import { CUSTOMERS } from '../v2/demo'
 
 interface Db {
   installments?: (Installment & { shop_id: string })[]
@@ -66,6 +67,31 @@ function demoProducts(shopId: string, type: string): (Product & { shop_id: strin
   ]
 }
 
+// Namuna savdolar: Mijozlar va Xodimlar sahifalari bo'sh ko'rinmasligi uchun so'nggi 60 kunga yoyilgan
+function demoHistory(db: Db, shopId: string, ownerName: string) {
+  const products = db.products.filter((p) => p.shop_id === shopId)
+  const people = CUSTOMERS.slice(1, 13).map((c) => ({ id: id(), shop_id: shopId, kind: 'customer' as const, name: c.name, phone: c.phone, balance: 0 }))
+  db.contacts.push(...people)
+  const sellers = ['Sardor Aliyev', 'Malika Soliyeva']
+  for (const full_name of sellers) db.members.push({ shop_id: shopId, user_id: id(), role: 'seller', full_name, phone: null, active: true })
+  const names = [sellers[0], sellers[1], sellers[0], ownerName, sellers[1], sellers[0]]
+  const hours = [10, 12, 13, 15, 17, 18, 18, 19]
+  let no = db.nextNo[shopId] ?? 1
+  for (let ago = 60; ago >= 1; ago--) for (let k = 0; k < 2 + (ago * 5) % 3; k++) {
+    const n = ago * 7 + k * 3
+    const p = products[n % products.length], qty = p.unit === 'kg' ? 2.5 : 1 + n % 2
+    // Har uchinchi xaridor ro'yxatda yo'q; oxirgi ikki mijoz 35 kundan beri kelmagan
+    const who = n % 3 === 0 ? null : people[(ago * 5 + k * 7 + (ago >> 2)) % people.length]
+    const c = who && ago < 35 && people.indexOf(who) >= 10 ? null : who
+    const at = new Date(Date.now() - ago * 86400000); at.setHours(hours[(n + k) % hours.length], (n * 11) % 60, 0, 0)
+    const total = Math.round(qty * p.sell_price), sid = id()
+    db.sales.push({ id: sid, shop_id: shopId, number: no++, pay_method: n % 4 ? 'cash' : 'card', total, given: null, created_at: at.toISOString(),
+      contact_id: c?.id ?? null, contact_name: c?.name ?? null, seller_name: names[n % names.length], items: [{ name: p.name, unit: p.unit, qty, price: p.sell_price, total }] })
+    ;(db.costs ??= {})[sid] = qty * p.buy_price
+  }
+  db.nextNo[shopId] = no
+}
+
 export function createLocalApi(): Api {
   const load = (): Db => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Db } catch { return seed() } }
   let db = load()
@@ -114,6 +140,7 @@ export function createLocalApi(): Api {
         { id: id(), shop_id: shop.id, kind: 'customer', name: 'Aziza Rahimova', phone: '+998903112245', balance: 450000 },
         { id: id(), shop_id: shop.id, kind: 'supplier', name: 'Tekstil Savdo MChJ', phone: '+998712004567', balance: 1200000 },
       )
+      demoHistory(db, shop.id, u.name)
       save(); emit()
     },
     async updateShop(shopId, patch) { const s = db.shops.find((x) => x.id === shopId); if (s) Object.assign(s, patch); save() },
@@ -338,6 +365,48 @@ export function createLocalApi(): Api {
       return out.sort((a, b) => b.at.localeCompare(a.at))
     },
 
+    async v2Customers(shopId) {
+      const nowMs = Date.now()
+      const tday = (t: number) => Math.floor((t + 5 * 3600000) / 86400000) // Toshkent kuni
+      return db.contacts.filter((c) => c.shop_id === shopId && c.kind === 'customer').map((c) => {
+        const ss = db.sales.filter((s) => s.shop_id === shopId && s.contact_id === c.id && !s.returned_at)
+        const times = ss.map((s) => Date.parse(s.created_at))
+        const last = times.length ? Math.max(...times) : 0
+        const first = times.length ? Math.min(...times) : nowMs
+        return { id: c.id, name: c.name, phone: c.phone, visits: ss.length, spent: ss.reduce((a, s) => a + s.total, 0), last: last ? tday(nowMs) - tday(last) : 999, since: new Date(first).toISOString().slice(0, 10), debt: c.balance }
+      })
+    },
+    async v2Staff(shopId, from, to) {
+      // Faol xodimlar savdosi bo'lmasa ham ko'rinadi (bazadagi v2_staff kabi)
+      const by = new Map<string, StaffStat>()
+      for (const m of db.members) if (m.shop_id === shopId && m.active) {
+        const name = db.users.find((u) => u.id === m.user_id)?.name ?? m.full_name ?? 'Xodim'
+        by.set(name, { name, role: m.role === 'owner' ? "Do'kon egasi" : 'Sotuvchi', sales: 0, checks: 0, items: 0 })
+      }
+      for (const s of db.sales) {
+        const t = Date.parse(s.created_at)
+        if (s.shop_id !== shopId || s.returned_at || t < from.getTime() || t >= to.getTime()) continue
+        const name = s.seller_name ?? 'Xodim'
+        const r = by.get(name) ?? { name, role: 'Sotuvchi', sales: 0, checks: 0, items: 0 }
+        r.sales += s.total; r.checks += 1; r.items += (s.items ?? []).reduce((a, i) => a + i.qty, 0)
+        by.set(name, r)
+      }
+      return [...by.values()].sort((a, b) => b.sales - a.sales)
+    },
+    async v2Heat(shopId, from, to) {
+      const cells = new Map<string, HeatCell>()
+      for (const s of db.sales) {
+        const t = Date.parse(s.created_at)
+        if (s.shop_id !== shopId || s.returned_at || t < from.getTime() || t >= to.getTime()) continue
+        const d = new Date(t + 5 * 3600000) // Toshkent vaqti (UTC+5)
+        const dow = (d.getUTCDay() + 6) % 7 // 0 = dushanba
+        const hour = d.getUTCHours()
+        const k = dow + '-' + hour
+        const c = cells.get(k) ?? { dow, hour, count: 0 }
+        c.count += 1; cells.set(k, c)
+      }
+      return [...cells.values()]
+    },
     async isAdmin() { return localStorage.getItem('ombor-demo-admin') === '1' }, // faqat namuna rejimida sinash uchun
     async adminShops() {
       return db.shops.map((s) => ({ ...s, device_count: db.devices.filter((d) => d.shop_id === s.id).length,

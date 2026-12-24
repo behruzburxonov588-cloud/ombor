@@ -1161,6 +1161,8 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .lc-bot { display: flex; justify-content: space-between; font-size: 13px; opacity: .85 }
 .lv-next > div:first-child { display: flex; justify-content: space-between; font-size: 14px; color: var(--ink2) }
 .lv-next .bar i { background: var(--gold) }
+.cu-open { display: block; padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: inherit; text-align: left; cursor: pointer }
+.cd-acts .btn { flex: 1 1 0; text-decoration: none }
 .cd-stats { display: grid; grid-template-columns: repeat(4, 1fr); background: var(--blue-ll); border-radius: 14px; padding: 12px 4px }
 .cd-stats span { display: flex; flex-direction: column; align-items: center; gap: 2px; text-align: center }
 .cd-stats small { font-size: 12px; color: var(--muted) } .cd-stats b { font-size: 16px }
@@ -1269,7 +1271,7 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .tp-t { position: absolute; right: 10px; bottom: 4px; font-size: 11px; color: #8A97A8 }
 @media (max-width: 1100px) { .tg-grid { grid-template-columns: 1fr } .tg-phone { position: static; max-width: 380px } }
 /* Xodimlar */
-.st-row { display: grid; grid-template-columns: 30px 38px minmax(150px, 1.2fr) minmax(160px, 1.6fr) 70px 110px 150px 80px; gap: 14px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line-soft) }
+.st-row { display: grid; grid-template-columns: 30px 38px minmax(150px, 1.2fr) minmax(160px, 1.6fr) 70px 110px 80px; gap: 14px; align-items: center; padding: 14px 20px; border-bottom: 1px solid var(--line-soft) }
 .st-rank { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px; background: var(--blue-ll); color: var(--muted) }
 .st-rank.first { background: var(--gold); color: #5A3A00 }
 .st-n b { display: block } .st-n small { color: var(--muted); font-size: 13px }
@@ -1280,7 +1282,7 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .st-m b { font-size: 16px }
 .st-m.warn b { color: var(--red) }
 .st-m .tag { width: fit-content; margin-top: 2px; font-size: 11px }
-.heat { display: grid; grid-template-columns: 30px repeat(13, minmax(0, 1fr)); gap: 4px; align-items: center }
+.heat { display: grid; grid-template-columns: 30px repeat(var(--hc, 13), minmax(0, 1fr)); gap: 4px; align-items: center }
 .heat i { display: block; height: 30px; border-radius: 6px }
 .hh { text-align: center; font-size: 12px; color: var(--muted) }
 .hd { font-size: 13px; font-weight: 700; color: var(--ink2) }
@@ -1288,12 +1290,12 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .heat-l i { width: 120px; height: 10px; border-radius: 99px; background: linear-gradient(90deg, rgba(11,122,122,.08), rgba(11,122,122,1)) }
 .heat-l b { margin-left: auto; color: var(--teal-d) }
 @media (max-width: 1100px) {
-  .st-row { grid-template-columns: 30px 38px 1fr 1fr; } .st-bar { grid-column: 3 / -1 } .st-m { grid-column: auto }
+  .st-row { grid-template-columns: 30px 38px repeat(3, minmax(0, 1fr)) } .st-n, .st-bar { grid-column: 3 / -1 } .st-m { grid-column: auto } .st-bar + .st-m { grid-column: 3 }
 }
 @media (max-width: 860px) {
   .st-row { grid-template-columns: 28px 38px 1fr; padding: 14px } .st-bar { grid-column: 1 / -1 }
   .st-row .st-m { grid-column: span 1 } .st-row { grid-template-columns: repeat(4, minmax(0, 1fr)) } .st-rank { grid-column: 1 } .st-row > .cu-av { display: none } .st-n { grid-column: 2 / -1 }
-  .heat { gap: 2px; grid-template-columns: 24px repeat(13, minmax(0, 1fr)) } .heat i { height: 22px; border-radius: 4px } .hh { font-size: 10px }
+  .heat { gap: 2px; grid-template-columns: 24px repeat(var(--hc, 13), minmax(0, 1fr)) } .heat i { height: 22px; border-radius: 4px } .hh { font-size: 10px }
 }
 /* AI yordamchi */
 .ai-fab { position: fixed; right: 24px; bottom: 24px; z-index: 45; display: flex; align-items: center; gap: 8px; height: 54px; padding: 0 20px 0 16px; border-radius: 99px; border: 0; cursor: pointer; font-weight: 700; font-size: 15px; color: #fff; background: linear-gradient(135deg, #16307A 0%, #3B2A8F 55%, #0B7A7A 100%); box-shadow: 0 12px 28px rgba(22,48,122,.35), inset 0 1px 0 rgba(255,255,255,.2); transition: transform .15s }

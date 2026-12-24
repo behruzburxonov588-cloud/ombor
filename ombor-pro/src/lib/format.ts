@@ -48,6 +48,14 @@ export const phoneDigits = (p: string) => {
   return d.length === 9 ? '998' + d : d
 }
 
+// Ism bo'yicha yoki telefon raqamlari bo'yicha qidirish
+export const matchPerson = (c: { name: string; phone: string | null }, q: string) => {
+  const t = q.trim().toLowerCase()
+  if (!t) return true
+  const digits = t.replace(/\D/g, '')
+  return c.name.toLowerCase().includes(t) || (/^[\d\s+()-]+$/.test(t) && digits !== '' && (c.phone ?? '').replace(/\D/g, '').includes(digits))
+}
+
 export const formatPhone = (p: string | null) => {
   if (!p) return ''
   const d = phoneDigits(p)

@@ -245,6 +245,19 @@ export function createSupabaseApi(url: string, key: string): Api {
       return out.sort((a, b) => b.at.localeCompare(a.at))
     },
 
+    async v2Customers(shopId) {
+      const rows = must(await sb.rpc('v2_customers', { p_shop: shopId })) as Record<string, unknown>[] | null
+      return (rows ?? []).map((r) => ({ id: String(r.id), name: String(r.name), phone: (r.phone as string | null) ?? null, visits: num(r.visits), spent: num(r.spent), last: num(r.last_days), since: String(r.since), debt: num(r.debt) }))
+    },
+    async v2Staff(shopId, from, to) {
+      const rows = must(await sb.rpc('v2_staff', { p_shop: shopId, p_from: from.toISOString(), p_to: to.toISOString() })) as Record<string, unknown>[] | null
+      return (rows ?? []).map((r) => ({ name: String(r.name), role: String(r.role), sales: num(r.sales_total), checks: num(r.checks_count), items: num(r.items_count) }))
+    },
+    async v2Heat(shopId, from, to) {
+      const rows = must(await sb.rpc('v2_heat', { p_shop: shopId, p_from: from.toISOString(), p_to: to.toISOString() })) as Record<string, unknown>[] | null
+      return (rows ?? []).map((r) => ({ dow: num(r.dow), hour: num(r.hr), count: num(r.cnt) }))
+    },
+
     async isAdmin() {
       const { data: s } = await sb.auth.getSession()
       if (!s.session) return false

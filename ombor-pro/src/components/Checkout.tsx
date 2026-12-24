@@ -1,7 +1,7 @@
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { api, errText } from '../lib/api'
-import type { CartLine, Contact, PayMethod, Sale } from '../lib/types'
-import { formatPhone, money, parseMoney, parseNum, qty, unitLabel } from '../lib/format'
+import type { CartLine, Contact, CustomerStat, PayMethod, Sale } from '../lib/types'
+import { formatPhone, matchPerson, money, parseMoney, parseNum, qty, unitLabel } from '../lib/format'
 import { useKind, describe } from '../lib/kind'
 import { useShop } from '../session'
 import { useToast } from './Toast'
@@ -10,7 +10,7 @@ import { printSale } from './Receipt'
 import { Picker } from './Picker'
 import { isDesktop } from '../lib/scanner'
 import { v2On } from '../lib/plan'
-import { CUSTOMERS, level, type Customer } from '../v2/demo'
+import { level } from '../v2/demo'
 
 export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLines: (l: CartLine[]) => void; onSold: () => void }) {
   const { shop, user } = useShop()
@@ -18,14 +18,14 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const toast = useToast()
   const [method, setMethod] = useState<PayMethod | 'inst' | 'mix'>('cash')
   const v2 = v2On(shop)
-  // 2-versiya: chegirma, bonus kartasi, aralash to'lov
+  // 2-versiya: chegirma, mijozni tanlash, aralash to'lov
   const [offs, setOffs] = useState<Record<number, { pct?: number; sum?: number }>>({})
   const [openOff, setOpenOff] = useState<number | null>(null)
   const [chq, setChq] = useState<{ pct?: number; sum?: number }>({})
   const [openChq, setOpenChq] = useState(false)
   const [bq, setBq] = useState('')
-  const [bcust, setBcust] = useState<Customer | null>(null)
-  const [useBonus, setUseBonus] = useState(false)
+  const [bcust, setBcust] = useState<CustomerStat | null>(null)
+  const [people, setPeople] = useState<CustomerStat[]>([])
   const [mix, setMix] = useState({ cash: '', card: '', debt: '' })
   // Muddatli to'lov: boshlang'ich to'lov, necha oy, birinchi to'lov sanasi
   const [downTxt, setDownTxt] = useState('')
@@ -39,7 +39,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const [cust, setCust] = useState('')
   const [newCust, setNewCust] = useState('')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ sale: Sale; change: number; plan?: { down: number; months: number; monthly: number; first: string }; earn?: { name: string; amount: number; bal: number }; saved?: number; mix?: { cash: number; card: number; debt: number } } | null>(null)
+  const [done, setDone] = useState<{ sale: Sale; change: number; plan?: { down: number; months: number; monthly: number; first: string }; saved?: number; mix?: { cash: number; card: number; debt: number } } | null>(null)
   // Sotuvdan keyin chek o'zi chiqishi odatda o'chiq: Sozlamalar → Uskunalar da yoqiladi
   const autoPrint = localStorage.getItem('ombor-print-after-sale') === '1'
   // Yangi tovar qo'shilishi bilan muvaffaqiyat oynasi yopiladi
@@ -49,17 +49,20 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const offL = lines.reduce((a, _, i) => a + lineOff(i), 0)
   const afterL = sub - offL
   const offC = chq.pct ? Math.round(afterL * chq.pct / 100 / 100) * 100 : Math.min(chq.sum ?? 0, afterL)
-  // Bonus bilan chekning ko'pi bilan 30% i to'lanadi
-  const bonusUse = bcust && useBonus ? Math.min(bcust.bonus, Math.floor((afterL - offC) * 0.3 / 100) * 100) : 0
-  const total = afterL - offC - bonusUse
+  const total = afterL - offC
   const lvl = bcust ? level(bcust) : null
   useEffect(() => { window.dispatchEvent(new CustomEvent('ombor-cart-total', { detail: total })) }, [total])
-  const earn = bcust && lvl ? Math.round(total * lvl.pct / 100 / 100) * 100 : 0
   const mixN = { cash: parseMoney(mix.cash), card: parseMoney(mix.card), debt: parseMoney(mix.debt) }
   const mixSum = mixN.cash + mixN.card + mixN.debt
-  const bMatches = bq.replace(/\D/g, '').length >= 2 || bq.trim().length >= 2 ? CUSTOMERS.filter((c) => c.phone.includes(bq.replace(/\D/g, '') || '§') || c.name.toLowerCase().includes(bq.trim().toLowerCase())).slice(0, 4) : []
+  const searching = bq.trim().length >= 2
+  const bMatches = searching ? people.filter((c) => matchPerson(c, bq)).slice(0, 4) : []
+  // Savatdagi mijoz va "kim qarzga oladi" bir xil odam bo'lib turadi
+  const pickCust = (v: string) => { setCust(v); setNewCust(''); setBcust(people.find((c) => c.id === v) ?? null) }
+  const typeCust = (v: string) => { setNewCust(v); setCust(''); setBcust(null) }
+  const hasLines = lines.length > 0
+  useEffect(() => { if (v2 && hasLines) api.v2Customers(shop.id).then(setPeople).catch(() => setPeople([])) }, [v2, hasLines, shop.id])
 
-  useEffect(() => { if (lines.length === 0) { setOffs({}); setChq({}); setOpenOff(null); setOpenChq(false) } }, [lines.length])
+  useEffect(() => { if (lines.length === 0) { setOffs({}); setChq({}); setOpenOff(null); setOpenChq(false); setBcust(null); setBq(''); setCust('') } }, [lines.length])
   useEffect(() => { if (method === 'debt' || method === 'inst' || (method === 'mix' && mixN.debt > 0)) api.contacts(shop.id, 'customer').then(setCustomers).catch(() => {}) }, [method, shop.id, mixN.debt > 0])
   const down = Math.min(parseMoney(downTxt), total)
   const rest = Math.max(0, total - down)
@@ -84,10 +87,10 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
     if (!lines.length || busy) return
     setBusy(true)
     try {
-      let contactId: string | null = null
+      let contactId: string | null = bcust?.id ?? null
       if (method === 'debt' || method === 'inst' || (method === 'mix' && mixN.debt > 0)) {
         if (newCust.trim()) contactId = (await api.saveContact(shop.id, { kind: 'customer', name: newCust.trim(), phone: custPhone.replace(/\D/g, '').length >= 9 ? custPhone : null })).id
-        else contactId = cust || null
+        else contactId = cust || contactId
         if (!contactId) throw new Error(method === 'inst' ? 'Kim muddatli olayotganini tanlang' : 'Kim qarzga olayotganini tanlang')
       }
       const giv = method === 'cash' && picked ? Math.max(g, total) : null
@@ -98,7 +101,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         const x = await api.sellInstallment(shop.id, lines, contactId!, down, downM, months, first)
         r = x; plan = { down, months, monthly: x.monthly, first }
       } else {
-        // Chegirma va bonus narxlarga taqsimlanadi (sotuv narxi shunday saqlanadi)
+        // Chegirma narxlarga taqsimlanadi (sotuv narxi shunday saqlanadi)
         const k = afterL > 0 ? total / afterL : 1
         const sold = v2 ? lines.map((l, i) => { const lt = l.qty * l.price; const off = lineOff(i); return { ...l, price: lt > 0 ? Math.round(((lt - off) * k / l.qty) * 100) / 100 : l.price } }) : lines
         // TODO(v2): aralash to'lov uchun backendda bir nechta to'lov yoziladi
@@ -106,11 +109,11 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
       }
       const sale: Sale = {
         id: '', number: r.number, pay_method: method === 'inst' ? 'debt' : method === 'mix' ? 'cash' : method, total: r.total, given: giv, created_at: new Date().toISOString(),
-        contact_name: method === 'debt' || method === 'inst' || (method === 'mix' && mixN.debt > 0) ? (newCust.trim() || customers.find((c) => c.id === contactId)?.name || null) : null, seller_name: user.name || null,
+        contact_name: method === 'debt' || method === 'inst' || (method === 'mix' && mixN.debt > 0) ? (newCust.trim() || customers.find((c) => c.id === contactId)?.name || bcust?.name || null) : bcust?.name ?? null, seller_name: user.name || null,
         items: lines.map((l) => ({ name: l.product.name + (l.product.size ? ' ' + l.product.size : ''), unit: l.product.unit, qty: l.qty, price: l.price, total: Math.round(l.qty * l.price) })),
       }
-      setDone({ sale, change: giv && giv > total ? giv - total : 0, plan, earn: bcust && earn > 0 ? { name: bcust.name, amount: earn, bal: bcust.bonus - bonusUse + earn } : undefined, saved: offL + offC, mix: method === 'mix' ? mixN : undefined })
-      setBcust(null); setBq(''); setUseBonus(false); setMix({ cash: '', card: '', debt: '' })
+      setDone({ sale, change: giv && giv > total ? giv - total : 0, plan, saved: offL + offC, mix: method === 'mix' ? mixN : undefined })
+      setBcust(null); setBq(''); setMix({ cash: '', card: '', debt: '' })
       setLines([]); setNewCust(''); setCust(''); setCustPhone(''); setDownTxt(''); setMethod('cash')
       if (autoPrint) printSale(sale, shop)
       onSold(); window.dispatchEvent(new Event('ombor-sold'))
@@ -146,9 +149,9 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         {done.mix.card > 0 && <div className="pd-r num"><span>Karta</span><b>{money(done.mix.card)}</b></div>}
         {done.mix.debt > 0 && <div className="pd-r num"><span>Qarzga</span><b style={{ color: 'var(--red)' }}>{money(done.mix.debt)}</b></div>}
       </div>}
-      {(done.earn || (done.saved ?? 0) > 0) && <div className="earn">
-        {(done.saved ?? 0) > 0 && <span className="num"><Icon name="tag" size={16} />Chegirma {money(done.saved!)} so'm</span>}
-        {done.earn && <span className="num"><Icon name="star" size={16} /><b>+{money(done.earn.amount)} bonus</b> {done.earn.name.split(' ')[0]}ga yozildi · jami {money(done.earn.bal)}</span>}
+      {done.sale.contact_name && done.sale.pay_method !== 'debt' && <div className="muted" style={{ textAlign: 'center' }}>Mijoz: <b>{done.sale.contact_name}</b></div>}
+      {(done.saved ?? 0) > 0 && <div className="earn">
+        <span className="num"><Icon name="tag" size={16} />Chegirma {money(done.saved!)} so'm</span>
       </div>}
       {!autoPrint && <button className="btn sec big wide" onClick={() => printSale(done.sale, shop)}><Icon name="printer" />Chek chiqarish</button>}
       <button className="btn big wide" autoFocus={isDesktop()} onClick={() => setDone(null)}>Keyingi xaridor</button>
@@ -197,16 +200,16 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         {bcust ? (
           <div className="bcard">
             <span className={'bc-lv ' + lvl!.id}><Icon name="star" size={16} /></span>
-            <div className="bc-t"><b>{bcust.name}</b><small className="num">{lvl!.name} · {money(bcust.bonus)} so'm bonus{useBonus ? ` · ${money(bonusUse)} ishlatiladi` : ''}</small></div>
-            {bcust.bonus > 0 && <label className="sw bc-sw" title="Bonusdan to'lash" aria-label="Bonusdan to'lash"><input type="checkbox" checked={useBonus} onChange={(e) => setUseBonus(e.target.checked)} /><i /></label>}
-            <button className="qb" style={{ border: 0 }} aria-label="Mijozni olib tashlash" onClick={() => { setBcust(null); setUseBonus(false) }}><Icon name="x" size={16} /></button>
+            <div className="bc-t"><b>{bcust.name}</b><small className="num">{lvl!.name} · {bcust.visits} ta xarid{bcust.debt > 0 ? ` · qarzi ${money(bcust.debt)}` : ''}</small></div>
+            <button className="qb" style={{ border: 0 }} aria-label="Mijozni olib tashlash" onClick={() => pickCust('')}><Icon name="x" size={16} /></button>
           </div>
         ) : (
           <div className="bsearch">
-            <span className="ifld"><Icon name="star" size={18} /><input className="fld" placeholder="Mijoz telefoni yoki ismi (bonus)" value={bq} onChange={(e) => setBq(e.target.value)} aria-label="Bonus kartasi uchun mijoz" /></span>
+            <span className="ifld"><Icon name="users" size={18} /><input className="fld" placeholder="Mijoz telefoni yoki ismi (shart emas)" value={bq} onChange={(e) => setBq(e.target.value)} aria-label="Mijozni tanlash" /></span>
             {bMatches.length > 0 && <div className="bs-list">{bMatches.map((c) => (
-              <button key={c.id} onClick={() => { setBcust(c); setBq('') }}><b>{c.name}</b><small className="num">{formatPhone(c.phone)} · {money(c.bonus)} bonus</small></button>
+              <button key={c.id} onClick={() => { pickCust(c.id); setBq('') }}><b>{c.name}</b><small className="num">{[formatPhone(c.phone), `${c.visits} ta xarid`].filter(Boolean).join(' · ')}</small></button>
             ))}</div>}
+            {searching && bMatches.length === 0 && <div className="muted" style={{ fontSize: 13, marginTop: 6 }}>Bunday mijoz yo'q. Uni Mijozlar bo'limida qo'shing.</div>}
           </div>
         )}
         <button className={'x-row' + (offC > 0 ? ' on' : '')} onClick={() => { setOpenChq(!openChq); setOpenOff(null) }} aria-expanded={openChq}>
@@ -215,13 +218,11 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         </button>
         {openChq && <OffRow value={chq} base={afterL} onChange={setChq} onClose={() => setOpenChq(false)} title="Butun chekka chegirma" />}
       </div>}
-      {v2 && (offL + offC + bonusUse) > 0 && <div className="sum-break num">
+      {v2 && (offL + offC) > 0 && <div className="sum-break num">
         <span><em>Tovarlar</em><b>{money(sub)}</b></span>
         {offL + offC > 0 && <span className="g"><em>Chegirma</em><b>−{money(offL + offC)}</b></span>}
-        {bonusUse > 0 && <span className="g"><em>Bonusdan</em><b>−{money(bonusUse)}</b></span>}
       </div>}
       <div className="total"><span style={{ fontWeight: 600 }}>Jami</span><b className="num" key={total}>{money(total)} <small className="muted" style={{ fontSize: 16 }}>so'm</small></b></div>
-      {v2 && bcust && earn > 0 && <div className="earn-hint num"><Icon name="star" size={14} />Bu xariddan {bcust.name.split(' ')[0]}ga <b>+{money(earn)}</b> bonus yoziladi</div>}
       {lines.length > 0 && <div className="paym" role="radiogroup" aria-label="To'lov turi" style={{ gridTemplateColumns: `repeat(${PAY.length}, 1fr)` }}>
         {PAY.map(([m, l, ic]) => (
           <button key={m} role="radio" aria-checked={method === m} className={method === m ? 'on ' + m : ''} onClick={() => setMethod(m)}><Icon name={ic} size={22} />{l}</button>
@@ -247,20 +248,20 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
       {method === 'debt' && (
         <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10, borderColor: 'var(--red)' }}>
           <label className="lb" style={{ color: 'var(--red)' }}>Kim qarzga oladi?
-            <Picker value={cust} onChange={(v) => { setCust(v); setNewCust('') }} title="Mijozni tanlang" empty="Hali mijoz yo'q. Pastga yangi mijoz ismini yozing"
+            <Picker value={cust} onChange={pickCust} title="Mijozni tanlang" empty="Hali mijoz yo'q. Pastga yangi mijoz ismini yozing"
               options={customers.map((c) => ({ value: c.id, label: c.name, hint: [c.phone ? formatPhone(c.phone) : '', c.balance > 0 ? `qarzi ${money(c.balance)}` : ''].filter(Boolean).join(' · ') || undefined, tone: c.balance > 0 ? 'red' as const : undefined }))} />
           </label>
-          <input className="fld" placeholder="yoki yangi mijoz ismi" value={newCust} onChange={(e) => { setNewCust(e.target.value); setCust('') }} />
+          <input className="fld" placeholder="yoki yangi mijoz ismi" value={newCust} onChange={(e) => typeCust(e.target.value)} />
         </div>
       )}
       {method === 'inst' && lines.length > 0 && (
         <div className="card inst-box">
           <label className="lb">Kim oladi?
-            <Picker value={cust} onChange={(v) => { setCust(v); setNewCust('') }} title="Mijozni tanlang" empty="Hali mijoz yo'q. Pastga yangi mijoz ismini yozing"
+            <Picker value={cust} onChange={pickCust} title="Mijozni tanlang" empty="Hali mijoz yo'q. Pastga yangi mijoz ismini yozing"
               options={customers.map((c) => ({ value: c.id, label: c.name, hint: [c.phone ? formatPhone(c.phone) : '', c.balance > 0 ? `qarzi ${money(c.balance)}` : ''].filter(Boolean).join(' · ') || undefined, tone: c.balance > 0 ? 'red' as const : undefined }))} />
           </label>
           {!cust && <div className="grid2" style={{ gap: 8 }}>
-            <input className="fld" placeholder="yoki yangi mijoz ismi" value={newCust} onChange={(e) => setNewCust(e.target.value)} aria-label="Yangi mijoz ismi" />
+            <input className="fld" placeholder="yoki yangi mijoz ismi" value={newCust} onChange={(e) => typeCust(e.target.value)} aria-label="Yangi mijoz ismi" />
             <input className="fld num" type="tel" placeholder="Telefon raqami" value={custPhone} onChange={(e) => setCustPhone(e.target.value)} aria-label="Mijoz telefoni" />
           </div>}
           <label className="lb">Boshlang'ich to'lov
@@ -298,7 +299,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
             {mixSum === total ? <><Icon name="check" size={18} />To'liq taqsimlandi</> : mixSum > total ? <>Ortiqcha {money(mixSum - total)} so'm</> : <>Yana taqsimlash kerak: <b>{money(total - mixSum)} so'm</b></>}
           </div>
           {mixN.debt > 0 && <label className="lb" style={{ color: 'var(--red)' }}>Qarz kimga yoziladi?
-            <Picker value={cust} onChange={(v) => { setCust(v); setNewCust('') }} title="Mijozni tanlang" options={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ? formatPhone(c.phone) : undefined }))} />
+            <Picker value={cust} onChange={pickCust} title="Mijozni tanlang" options={customers.map((c) => ({ value: c.id, label: c.name, hint: c.phone ? formatPhone(c.phone) : undefined }))} />
           </label>}
         </div>
       )}

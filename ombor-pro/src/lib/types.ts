@@ -87,6 +87,10 @@ export interface ReceiveRow {
 export interface Member { user_id: string; role: Role; full_name: string | null; phone: string | null; active: boolean }
 export interface Device { id: string; name: string | null; device_key: string; last_seen: string; paid_extra: boolean }
 export interface HistoryRow { at: string; text: string; amount: number }
+// 2-versiya hisobotlari
+export interface CustomerStat { id: string; name: string; phone: string | null; visits: number; spent: number; last: number; since: string; debt: number }
+export interface StaffStat { name: string; role: string; sales: number; checks: number; items: number }
+export interface HeatCell { dow: number; hour: number; count: number }
 
 export interface AdminShop extends Shop {
   owner_phone: string | null; owner_name?: string | null; device_count: number
