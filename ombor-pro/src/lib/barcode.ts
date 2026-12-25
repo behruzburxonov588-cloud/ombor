@@ -43,16 +43,18 @@ function c128Bits(text: string) {
   return bits
 }
 
+export const barcodeBits = (code: string) => (isEan13(code) ? ean13Bits(code) : c128Bits(code))
+
 // SVG shtrix-kod (chop etish va ekranda ko'rsatish uchun)
 export function barcodeSvg(code: string, h = 40) {
-  const bits = isEan13(code) ? ean13Bits(code) : c128Bits(code)
+  const bits = barcodeBits(code)
   const q = 10, W = bits.length + q * 2
   let rects = ''
   for (let i = 0; i < bits.length; i++) if (bits[i] === '1') {
     let j = i; while (bits[j + 1] === '1') j++
     rects += `<rect x="${i + q}" y="0" width="${j - i + 1}" height="${h}"/>`; i = j
   }
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" shape-rendering="crispEdges"><g fill="#000">${rects}</g></svg>`
+  return `<svg xmlns="http://www.w3.org/2000/svg" data-bits="${'0'.repeat(q) + bits + '0'.repeat(q)}" viewBox="0 0 ${W} ${h}" preserveAspectRatio="none" shape-rendering="crispEdges"><g fill="#000">${rects}</g></svg>`
 }
 
 // ---------- Skanerlangan kodni mahsulotga aylantirish ----------

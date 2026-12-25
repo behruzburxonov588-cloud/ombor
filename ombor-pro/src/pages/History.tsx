@@ -2,7 +2,10 @@ import { useEffect, useMemo, useState } from 'react'
 import { api, errText } from '../lib/api'
 import type { ReceiptDoc, Sale } from '../lib/types'
 import { money, qty, timeOf } from '../lib/format'
+import { PAY_NAME } from '../lib/pay'
 import { useShop } from '../session'
+import { Thumb } from '../components/Thumb'
+import { usePhotos } from '../lib/photos'
 import { Icon } from '../components/Icon'
 import { Stat } from '../components/Stat'
 import { Empty } from '../components/Empty'
@@ -17,6 +20,7 @@ const ofDay = (s: string) => new Date(s + 'T12:00:00')
 
 export function History() {
   const { shop, role } = useShop()
+  const photo = usePhotos(shop.id)
   const owner = role === 'owner'
   const today = iso(new Date())
   const [day, setDay] = useState(today)
@@ -56,7 +60,7 @@ export function History() {
 
   const d = ofDay(day)
   const title = day === today ? 'Bugun' : day === strip[1] ? 'Kecha' : DAYS[d.getDay()]
-  const pm = (m: Sale['pay_method']) => m === 'cash' ? 'naqd' : m === 'card' ? 'karta' : 'qarzga'
+  const pm = (m: Sale['pay_method']) => PAY_NAME[m].toLowerCase()
 
   return (
     <>
@@ -90,7 +94,7 @@ export function History() {
             {!sold.length ? <div className="empty" style={{ padding: 24 }}>Bu kuni sotuv yo'q</div> : (
               <table className="tbl">
                 <thead><tr><th>Tovar</th><th style={{ textAlign: 'right' }}>Soni</th><th style={{ textAlign: 'right' }}>Summa</th></tr></thead>
-                <tbody>{sold.map((x) => <tr key={x.name + x.unit}><td><b>{x.name}</b></td><td className="num" style={{ textAlign: 'right' }}>{qty(x.qty, x.unit)}</td><td className="num" style={{ textAlign: 'right', fontWeight: 700 }}>{money(x.sum)}</td></tr>)}</tbody>
+                <tbody>{sold.map((x) => <tr key={x.name + x.unit}><td><span className="nm-ph"><Thumb p={photo(x.name)} size={36} /><b>{x.name}</b></span></td><td className="num" style={{ textAlign: 'right' }}>{qty(x.qty, x.unit)}</td><td className="num" style={{ textAlign: 'right', fontWeight: 700 }}>{money(x.sum)}</td></tr>)}</tbody>
               </table>
             )}
           </section>
@@ -101,7 +105,7 @@ export function History() {
             ) : (
               <table className="tbl">
                 <thead><tr><th>Tovar</th><th style={{ textAlign: 'right' }}>Keldi</th></tr></thead>
-                <tbody>{came.map((x) => <tr key={x.name + x.unit}><td><b>{x.name}</b></td><td className="num" style={{ textAlign: 'right', color: 'var(--teal-d)', fontWeight: 700 }}>+{qty(x.qty, x.unit)}</td></tr>)}</tbody>
+                <tbody>{came.map((x) => <tr key={x.name + x.unit}><td><span className="nm-ph"><Thumb p={photo(x.name)} size={36} /><b>{x.name}</b></span></td><td className="num" style={{ textAlign: 'right', color: 'var(--teal-d)', fontWeight: 700 }}>+{qty(x.qty, x.unit)}</td></tr>)}</tbody>
               </table>
             )}
           </section>

@@ -10,6 +10,7 @@ const KIND: Record<string, [string, string]> = {
   tuzatish: ["Qo'lda o'zgartirildi", 'warn'],
   yangi: ["Qo'shildi", 'ok'],
   qaytdi: ['Qaytarildi', 'warn'],
+  kochdi: ["Filialga ko'chdi", 'info'],
 }
 
 const when = (iso: string) => {

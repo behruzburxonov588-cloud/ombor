@@ -1,0 +1,3 @@
+# Telegram bu funksiyani tokensiz chaqiradi; himoya funksiya ichidagi maxfiy kalitlar bilan
+[functions.telegram]
+verify_jwt = false

@@ -7,6 +7,8 @@ interface SessionState {
   loading: boolean
   user: User | null
   membership: Membership | null
+  /** Shu odamning hamma do'kon va filiallari */
+  shops: Membership[]
   deviceOk: boolean | null
   isAdmin: boolean
   reload: () => Promise<void>
@@ -20,16 +22,16 @@ export const useShop = () => {
 }
 
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const [st, setSt] = useState<Omit<SessionState, 'reload'>>({ loading: true, user: null, membership: null, deviceOk: null, isAdmin: false })
+  const [st, setSt] = useState<Omit<SessionState, 'reload'>>({ loading: true, user: null, membership: null, shops: [], deviceOk: null, isAdmin: false })
 
   const reload = useCallback(async () => {
     try {
       const user = await api.currentUser()
-      if (!user) { setSt({ loading: false, user: null, membership: null, deviceOk: null, isAdmin: false }); return }
-      const [membership, isAdmin] = await Promise.all([api.myMembership(), api.isAdmin().catch(() => false)])
+      if (!user) { setSt({ loading: false, user: null, membership: null, shops: [], deviceOk: null, isAdmin: false }); return }
+      const [membership, shops, isAdmin] = await Promise.all([api.myMembership(), api.myShops(), api.isAdmin().catch(() => false)])
       let deviceOk: boolean | null = null
       if (membership) deviceOk = (await api.registerDevice(membership.shop.id, deviceKey(), deviceName())) === 'ok'
-      setSt({ loading: false, user, membership, deviceOk, isAdmin })
+      setSt({ loading: false, user, membership, shops, deviceOk, isAdmin })
     } catch (e) {
       console.error(e)
       setSt((s) => ({ ...s, loading: false }))

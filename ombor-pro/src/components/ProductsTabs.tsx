@@ -1,24 +1,28 @@
+import { useEffect, useRef } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { Icon } from './Icon'
 import { useShop } from '../session'
 import { v2On } from '../lib/plan'
 
-const TITLE: Record<string, string> = { '/mahsulotlar/qabul': 'Tovar qabul qilish', '/mahsulotlar/import': "Excel'dan kiritish", '/mahsulotlar/sanash': 'Sanash (inventarizatsiya)' }
+const R = '/mahsulotlar'
+const TABS: [string, string, string, number?][] = [
+  ['', 'Mahsulotlar', 'Mahsulotlar'], ['/qabul', 'Kirim', 'Tovar qabul qilish'], ['/chiqim', 'Chiqim', 'Chiqim'], ['/kategoriyalar', 'Kategoriyalar', 'Kategoriyalar'], ['/qoldiq', "Qoldiq", "Ombor qoldig'i"],
+  ['/etiketka', 'Etiketkalar', 'Etiketka chiqarish'], ['/sanash', 'Inventarizatsiya', 'Inventarizatsiya', 2], ['/yetkazib', 'Yetkazib beruvchilar', 'Yetkazib beruvchilar'], ['/kirimlar', 'Kirim tarixi', 'Kirim tarixi'], ['/tahlil', 'Tahlil', 'Tovarlar tahlili'],
+]
 
 export function ProductsHeader({ sub }: { sub?: string }) {
-  const loc = useLocation()
-  const { shop } = useShop()
-  const v2 = v2On(shop)
-  const t = (p: string, label: string) => <Link to={p} className={loc.pathname === p ? 'on' : ''}>{label}</Link>
-  const special = !!TITLE[loc.pathname]
+  const loc = useLocation(), { shop, role } = useShop(), v2 = v2On(shop), nav = useRef<HTMLElement>(null)
+  const cur = loc.pathname.slice(R.length), home = cur === ''
+  // Tanlangan bo'lim telefonda ham ko'rinib tursin
+  useEffect(() => { const n = nav.current, on = n?.querySelector<HTMLElement>('.on'); if (n && on) n.scrollLeft = on.offsetLeft - n.clientWidth / 2 + on.clientWidth / 2 }, [cur])
   return (
-    <div className="head">
-      <div><h1>{TITLE[loc.pathname] ?? 'Mahsulotlar'}</h1>{sub && <div className="sub">{sub}</div>}</div>
-      <div className="head-acts">
-        <nav className="tabs" aria-label="Mahsulotlar bo'limlari">{t('/mahsulotlar', "Ro'yxat")}{t('/mahsulotlar/tahlil', 'Tahlil')}{t('/mahsulotlar/kirimlar', 'Kirimlar')}{v2 && t('/mahsulotlar/sanash', 'Sanash')}</nav>
-        {!special && v2 && <Link to="/mahsulotlar/import" className="btn sec"><Icon name="file" size={18} />Excel'dan</Link>}
-        {!special && <Link to="/mahsulotlar/qabul" className="btn ok"><Icon name="plus" size={18} />Tovar qabul qilish</Link>}
-      </div>
+    <div className="head om-h">
+      <div><h1>{cur === '/import' ? "Excel'dan kiritish" : TABS.find((t) => t[0] === cur)?.[2] ?? 'Ombor'}</h1>{sub && <div className="sub">{sub}</div>}</div>
+      {home && <div className="head-acts">
+        {v2 && role === 'owner' && <Link to={R + '/import'} className="btn sec"><Icon name="file" size={18} />Excel'dan</Link>}
+        <Link to={R + '/qabul'} className="btn"><Icon name="in" size={18} />Tovar kirimi</Link>
+      </div>}
+      <nav className="subnav" ref={nav} aria-label="Ombor bo'limlari">{TABS.filter((t) => !t[3] || v2).map(([p, l]) => <Link key={p} to={R + p} className={cur === p ? 'on' : ''} aria-current={cur === p ? 'page' : undefined}>{l}</Link>)}</nav>
     </div>
   )
 }

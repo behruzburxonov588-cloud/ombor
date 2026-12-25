@@ -1,13 +1,15 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { ContactForm } from '../components/ContactForm'
 import { Icon } from '../components/Icon'
 import { Stat } from '../components/Stat'
 import { Empty } from '../components/Empty'
 import { useToast } from '../components/Toast'
 import { api, errText } from '../lib/api'
-import { formatPhone, initials, matchPerson, money, phoneDigits } from '../lib/format'
+import { formatPhone, initials, matchPerson, money, phoneDigits, qty } from '../lib/format'
 import type { Contact, CustomerStat, HistoryRow } from '../lib/types'
 import { useShop } from '../session'
-import { level } from './demo'
+import { bonusCfg, GOLD, level, SILVER } from '../lib/bonus'
 
 type Seg = 'all' | 'loyal' | 'new' | 'lost'
 const SEGS: [Seg, string, (c: CustomerStat) => boolean][] = [
@@ -20,14 +22,21 @@ const ago = (d: number) => d >= 999 ? "hali xarid yo'q" : d === 0 ? 'bugun' : d 
 const dm = (iso: string) => { const [d, t = ''] = iso.replace(' ', 'T').split('T'); const [, m, dd] = d.split('-'); return `${+dd}.${m} ${t.slice(0, 5)}` }
 
 export function Customers() {
-  const { shop } = useShop()
+  const { shop, role, reload } = useShop()
+  const toast = useToast()
   const [seg, setSeg] = useState<Seg>('all')
   const [q, setQ] = useState('')
   const [data, setData] = useState<CustomerStat[] | null>(null)
   const [err, setErr] = useState('')
   const [openId, setOpenId] = useState<string | null>(null)
   const [form, setForm] = useState<CustomerStat | 'new' | null>(null)
-  const [pct, setPct] = useState({ base: 1, silver: 2, gold: 3 })
+  const [bon, setBon] = useState(() => bonusCfg(shop))
+  const saved = bonusCfg(shop), dirty = bon.on !== saved.on || (bon.on && (bon.base !== saved.base || bon.silver !== saved.silver || bon.gold !== saved.gold))
+  const [saving, setSaving] = useState(false)
+  async function saveBonus() {
+    setSaving(true)
+    try { await api.saveSettings(shop.id, { bonus: bon }); await reload(); toast(bon.on ? 'Bonus dasturi saqlandi' : "Bonus dasturi o'chirildi") } catch (e) { toast(errText(e), 'err') } finally { setSaving(false) }
+  }
   const load = () => {
     setErr('')
     return api.v2Customers(shop.id).then(setData).catch((e) => setErr(errText(e)))
@@ -55,21 +64,23 @@ export function Customers() {
       <div className="stats">
         <Stat icon="users" label="Jami mijoz" value={cs.length} sub={`shu oy +${newMonth} yangi`} />
         <Stat icon="star" tone="teal" label="Qaytib kelganlar" value={(cs.length ? Math.round(back / cs.length * 100) : 0) + '%'} sub={`${back} kishi 30 kun ichida`} />
-        <Stat icon="wallet" tone="gold" label="Mijozlardagi bonus" value="—" sub="bonus qoidasi hali belgilanmagan" />
+        <Stat icon="wallet" tone="gold" label="Mijozlardagi bonus" value={money(cs.reduce((a, c) => a + c.bonus, 0))} sub={saved.on ? "so'm, keyingi xaridda yechiladi" : "bonus dasturi o'chiq"} />
         <Stat icon="cart" label="O'rtacha xarid" value={money(totalVisits ? Math.round(totalSpent / totalVisits / 1000) * 1000 : 0)} sub="so'm bir kelganda" />
       </div>
 
       <section className="bonus-prog">
-        <div className="bp-t"><b>Bonus dasturi</b><span>Mijoz har xariddan pulning bir qismini bonus qilib oladi va keyingi safar shu bonus bilan to'laydi.</span></div>
-        <div className="bp-lv">
+        <div className="bp-t"><b>Bonus dasturi</b><span>Mijoz har xariddan pulning bir qismini bonus qilib oladi va keyingi safar shu bonus bilan to'laydi. Qarzga olingan qismiga bonus yozilmaydi.</span></div>
+        <label className="sw"><input type="checkbox" checked={bon.on} disabled={role !== 'owner'} aria-label="Bonus dasturini yoqish" onChange={(e) => setBon({ ...bon, on: e.target.checked })} /><i /></label>
+        {bon.on && <div className="bp-lv">
           {([['base', 'Oddiy', 'boshlang\'ich'], ['silver', 'Kumush', '1,5 mln dan'], ['gold', 'Oltin', '5 mln dan']] as const).map(([k, n, h]) => (
             <div key={k} className={'lv ' + k}>
               <span className="lv-ic"><Icon name="star" size={16} /></span>
               <div><b>{n}</b><small>{h}</small></div>
-              <span className="lv-p num"><button aria-label="Kamaytirish" onClick={() => setPct({ ...pct, [k]: Math.max(0, pct[k] - 1) })}>−</button>{pct[k]}%<button aria-label="Ko'paytirish" onClick={() => setPct({ ...pct, [k]: Math.min(10, pct[k] + 1) })}>+</button></span>
+              <span className="lv-p num">{role === 'owner' && <button aria-label={n + ': kamaytirish'} onClick={() => setBon({ ...bon, [k]: Math.max(0, bon[k] - 1) })}>−</button>}{bon[k]}%{role === 'owner' && <button aria-label={n + ": ko'paytirish"} onClick={() => setBon({ ...bon, [k]: Math.min(10, bon[k] + 1) })}>+</button>}</span>
             </div>
           ))}
-        </div>
+        </div>}
+        {dirty && role === 'owner' && <button className="btn" disabled={saving} onClick={saveBonus}>Saqlash</button>}
       </section>
 
       <section className="card" style={{ overflow: 'hidden' }}>
@@ -84,7 +95,7 @@ export function Customers() {
               <td className="c-main"><span className="cu"><span className={'cu-av ' + l.id}>{initials(c.name)}</span><span><button className="cu-open" onClick={() => setOpenId(c.id)}>{c.name}</button><small className="num">{formatPhone(c.phone) || "telefon yo'q"}</small></span></span></td>
               <td className="num" data-l="xarid" style={{ textAlign: 'right' }}>{c.visits} marta</td>
               <td className="num" data-l="jami" style={{ textAlign: 'right', fontWeight: 700 }}>{money(c.spent)}</td>
-              <td data-l="bonus" style={{ textAlign: 'right' }}><span className="muted">—</span></td>
+              <td className="num" data-l="bonus" style={{ textAlign: 'right' }}>{c.bonus ? money(c.bonus) : <span className="muted">0</span>}</td>
               <td data-l="oxirgi"><span className={c.last >= 30 ? 'tag bad' : c.last <= 1 ? 'tag ok' : 'muted'}>{ago(c.last)}</span></td>
               <td className="c-end" style={{ textAlign: 'right' }}>{c.debt > 0 && <span className="tag bad num">qarz {money(c.debt)}</span>}</td>
             </tr>
@@ -96,48 +107,14 @@ export function Customers() {
       </section>
 
       {open && <CustDrawer c={open} shopId={shop.id} shopName={shop.name} onEdit={() => setForm(open)} onClose={() => setOpenId(null)} />}
-      {form && <CustForm c={form === 'new' ? null : form} all={cs} shopId={shop.id} onClose={() => setForm(null)} onSaved={async () => { setForm(null); await load() }} />}
+      {form && <ContactForm id={form === 'new' ? undefined : form.id} kind="customer" onClose={() => setForm(null)} onSaved={async () => { setForm(null); await load() }} />}
     </>
-  )
-}
-
-// Mijoz qo'shish yoki ismi va telefonini tuzatish
-function CustForm({ c, all, shopId, onClose, onSaved }: { c: CustomerStat | null; all: CustomerStat[]; shopId: string; onClose: () => void; onSaved: () => Promise<void> }) {
-  const toast = useToast()
-  const [name, setName] = useState(c?.name ?? '')
-  const [phone, setPhone] = useState(formatPhone(c?.phone ?? null))
-  const [busy, setBusy] = useState(false)
-  async function save(e: FormEvent) {
-    e.preventDefault()
-    const n = name.trim()
-    const raw = phone.replace(/\D/g, '')
-    const d = raw === '' || raw === '998' ? '' : phoneDigits(phone)
-    if (!n) return toast('Ismni kiriting', 'err')
-    if (d && (d.length !== 12 || !d.startsWith('998'))) return toast("Telefon raqam to'liq emas. Masalan: 90 123 45 67", 'err')
-    const twin = d ? all.find((x) => x.id !== c?.id && x.phone && phoneDigits(x.phone) === d) : undefined
-    if (twin) return toast(`Bu raqam ${twin.name}ga yozilgan`, 'err')
-    setBusy(true)
-    try {
-      await api.saveContact(shopId, { ...(c ? { id: c.id } : {}), kind: 'customer', name: n, phone: d ? '+' + d : null })
-      toast(c ? 'Saqlandi' : "Mijoz qo'shildi")
-      await onSaved()
-    } catch (x) { toast(errText(x), 'err'); setBusy(false) }
-  }
-  return (
-    <div className="modal-wrap" onClick={onClose}>
-      <form className="modal" role="dialog" aria-label={c ? 'Mijozni tahrirlash' : 'Yangi mijoz'} onClick={(e) => e.stopPropagation()} onSubmit={save}>
-        <h2>{c ? 'Mijozni tahrirlash' : 'Yangi mijoz'}</h2>
-        <label className="lb">Ism<input className="fld" autoFocus value={name} onChange={(e) => setName(e.target.value)} /></label>
-        <label className="lb">Telefon<input className="fld num" type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+998 90 123 45 67" /></label>
-        <div className="row"><button className="btn" style={{ flex: 1 }} disabled={busy}>Saqlash</button><button type="button" className="btn ghost" onClick={onClose}>Bekor</button></div>
-      </form>
-    </div>
   )
 }
 
 function CustDrawer({ c, shopId, shopName, onEdit, onClose }: { c: CustomerStat; shopId: string; shopName: string; onEdit: () => void; onClose: () => void }) {
   const l = level(c)
-  const next = l.id === 'base' ? 1500000 : l.id === 'silver' ? 5000000 : 0
+  const next = l.id === 'base' ? SILVER : l.id === 'silver' ? GOLD : 0
   const [hist, setHist] = useState<HistoryRow[] | null>(null)
   const [histErr, setHistErr] = useState('')
   useEffect(() => {
@@ -150,7 +127,7 @@ function CustDrawer({ c, shopId, shopName, onEdit, onClose }: { c: CustomerStat;
         <div className="head"><h2>{c.name}</h2><button className="qb sp" style={{ border: 0 }} aria-label="Yopish" onClick={onClose}><Icon name="x" /></button></div>
         <div className={'loy-card ' + l.id}>
           <div className="lc-top"><span>{shopName}</span><span className="lc-lv"><Icon name="star" size={14} />{l.name}</span></div>
-          <div className="lc-bal"><small>Bonus hisobi</small><b>—</b></div>
+          <div className="lc-bal"><small>Bonus hisobi</small><b className="num">{money(c.bonus)} so'm</b></div>
           <div className="lc-bot num"><span>{c.name}</span><span>{formatPhone(c.phone)}</span></div>
         </div>
         {next > 0 && <div className="lv-next">
@@ -159,13 +136,14 @@ function CustDrawer({ c, shopId, shopName, onEdit, onClose }: { c: CustomerStat;
         </div>}
         <div className="cd-stats num">
           <span><small>Xaridlar</small><b>{c.visits}</b></span>
-          <span><small>Jami</small><b>{money(c.spent / 1000000 >= 1 ? Math.round(c.spent / 100000) / 10 : c.spent)}{c.spent >= 1000000 ? ' mln' : ''}</b></span>
+          <span><small>Jami</small><b>{c.spent >= 1000000 ? qty(Math.round(c.spent / 100000) / 10) + ' mln' : money(c.spent)}</b></span>
           <span><small>O'rtacha</small><b>{c.visits ? `${money(Math.round(c.spent / c.visits / 1000))} ming` : '—'}</b></span>
           <span><small>Qarz</small><b style={{ color: c.debt ? 'var(--red)' : undefined }}>{c.debt ? money(c.debt) : "yo'q"}</b></span>
         </div>
         <div className="row cd-acts">
           {c.phone && <a className="btn sec" href={'tel:+' + phoneDigits(c.phone)}><Icon name="phone" size={18} />Qo'ng'iroq</a>}
           {c.phone && <a className="btn sec" href={'sms:+' + phoneDigits(c.phone)}><Icon name="send" size={18} />SMS</a>}
+          <Link className="btn sec" to={'/qarzlar?id=' + c.id}><Icon name="handcoin" size={18} />Qarz daftari</Link>
           <button className="btn sec" onClick={onEdit}><Icon name="edit" size={18} />Tahrirlash</button>
         </div>
         <div>

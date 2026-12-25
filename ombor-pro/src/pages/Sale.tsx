@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast'
 import { useNavigate } from 'react-router-dom'
 import { resolveScan } from '../lib/barcode'
 import { beep, isDesktop, useScanner } from '../lib/scanner'
-import { useCart } from '../lib/cart'
+import { lineSum, useCart } from '../lib/cart'
 import { WeighDialog } from '../components/WeighDialog'
 import { Empty } from '../components/Empty'
 import { Link } from 'react-router-dom'
@@ -122,7 +122,7 @@ export function Sale() {
             <Link to="/mahsulotlar/qabul" className="btn big" style={{ marginTop: 14 }}><Icon name="plus" />Tovar qabul qilish</Link>
           </Empty></div>}
           {usedCats.length > 1 && (
-            <div className="cat-row" role="tablist" aria-label="Turkumlar">
+            <div className="cat-row" role="tablist" aria-label="Kategoriyalar">
               <button role="tab" aria-selected={!cat} className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>Hammasi</button>
               {usedCats.map((c) => <button key={c.id} role="tab" aria-selected={cat === c.id} className={'chip' + (cat === c.id ? ' on' : '')} onClick={() => setCat(c.id)}>{c.label}</button>)}
             </div>
@@ -137,7 +137,7 @@ export function Sale() {
               <button key={key} className={'tile' + (low ? ' low' : '') + (c ? ' in' : '')} onClick={() => grp ? setSzPick(g) : add(p)}>
                 {g.some((x) => x.id === hit.id) && <span className="t-hit" key={hit.n} />}
                 {c ? <span className="t-q num" key={'q' + c}>{p.is_weighed ? qty(c, 'kg') : '× ' + qty(c)}</span> : null}
-                <Thumb p={p} size={-1} h={p.photo_url ? 84 : 62} />
+                <Thumb p={p} size={-1} h={104} />
                 <span className="nm">{p.name}{!grp && p.color ? <span className="muted" style={{ fontWeight: 500 }}> · {p.color}</span> : grp && p.color ? <span className="muted" style={{ fontWeight: 500 }}> · {p.color}</span> : null}</span>
                 {(grp || (p.size && kind.sizes.length > 0)) && <span className="t-sz">{g.map((x) => <i key={x.id} className={x.stock <= 0 ? 'out' : ''}>{x.size}</i>)}</span>}
                 <span className="t-bot">
@@ -153,7 +153,7 @@ export function Sale() {
       {lines.length > 0 && !savatSeen && (
         <button className="cart-bar" onClick={() => document.getElementById('savat')?.scrollIntoView({ behavior: 'smooth' })}>
           <span><Icon name="cart" /> {lines.length} ta tovar</span>
-          <b className="num">{money(cartTotal ?? lines.reduce((a, l) => a + Math.round(l.qty * l.price), 0))} so'm</b>
+          <b className="num">{money(cartTotal ?? lines.reduce((a, l) => a + lineSum(l), 0))} so'm</b>
           <span>Sotish ›</span>
         </button>
       )}

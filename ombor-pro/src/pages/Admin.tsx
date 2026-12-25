@@ -10,9 +10,10 @@ import { reqText } from '../components/RequestBox'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
 import { useSession } from '../session'
-import { AdminPay } from '../v2/AdminPay'
+import { AdminPay, AdminPaySettings } from '../v2/AdminPay'
 
-type Tab = 'shops' | 'requests' | 'codes' | 'pay'
+type Tab = 'shops' | 'requests' | 'codes' | 'pay' | 'set'
+const MONTHS = [{ value: '0', label: 'Sinov (21 kun)' }, ...[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))]
 const today = () => new Date(new Date().toDateString())
 const status = (s: AdminShop): [string, string] => s.blocked ? ['Bloklangan', 'bad'] : new Date(s.paid_until) < today() ? ["Muddati o'tgan", 'warn'] : ['Faol', 'ok']
 const ago = (iso?: string | null) => {
@@ -44,7 +45,8 @@ export function Admin() {
   useEffect(() => { load() }, [])
   const act = async (f: () => Promise<unknown>, ok: string) => { try { await f(); toast(ok); load() } catch (e) { toast(errText(e), 'err') } }
 
-  const pending = reqs.filter((r) => r.status === 'pending')
+  const asks = reqs.filter((r) => r.kind !== 'pay'), pays = reqs.filter((r) => r.kind === 'pay')
+  const pending = asks.filter((r) => r.status === 'pending'), payWait = pays.filter((r) => r.status === 'pending').length
   const soon = list.filter((s) => { const d = (new Date(s.paid_until).getTime() - today().getTime()) / 86400000; return d >= 0 && d <= 7 }).length
   const shown = list.filter((s) => (filter === 'all' || status(s)[1] === filter) &&
     (!q || s.name.toLowerCase().includes(q.toLowerCase()) || (s.owner_phone ?? '').replace(/\D/g, '').includes(q.replace(/\D/g, '') || '§')))
@@ -61,8 +63,9 @@ export function Admin() {
         <nav className="nav">
           <a className={tab === 'shops' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('shops') }}><Icon name="box" /><span className="lbl">Do'konlar</span></a>
           <a className={tab === 'requests' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('requests') }}><Icon name="device" /><span className="lbl">So'rovlar</span>{pending.length > 0 && <span className="badge">{pending.length}</span>}</a>
-          {api.mode === 'demo' && <a className={tab === 'pay' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('pay') }}><Icon name="wallet" /><span className="lbl">To'lovlar</span><span className="badge">2</span></a>}
+          <a className={tab === 'pay' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('pay') }}><Icon name="wallet" /><span className="lbl">To'lovlar</span>{payWait > 0 && <span className="badge">{payWait}</span>}</a>
           <a className={tab === 'codes' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('codes') }}><Icon name="check" /><span className="lbl">Kodlar</span></a>
+          <a className={tab === 'set' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('set') }}><Icon name="gear" /><span className="lbl">Narx va karta</span></a>
         </nav>
         <div className="me">
           <div className="acts">
@@ -76,14 +79,14 @@ export function Admin() {
           <div className="card pad"><div className="muted">Do'konlar</div><b className="num" style={{ fontSize: 28 }}>{list.length}</b></div>
           <div className="card pad"><div className="muted">Faol</div><b className="num" style={{ fontSize: 28, color: 'var(--teal-d)' }}>{list.filter((s) => status(s)[1] === 'ok').length}</b></div>
           <div className="card pad" style={{ background: 'var(--gold-l)', color: 'var(--gold-d)' }}><div>7 kunda tugaydi</div><b className="num" style={{ fontSize: 28 }}>{soon}</b></div>
-          <button className="card pad" style={{ textAlign: 'left', cursor: 'pointer', border: pending.length ? '2.5px solid var(--gold)' : undefined }} onClick={() => setTab('requests')}><div className="muted">Yangi so'rovlar</div><b className="num" style={{ fontSize: 28 }}>{pending.length}</b></button>
+          <button className="card pad" style={{ textAlign: 'left', cursor: 'pointer', border: pending.length + payWait ? '2.5px solid var(--gold)' : undefined }} onClick={() => setTab(payWait ? 'pay' : 'requests')}><div className="muted">So'rov va cheklar</div><b className="num" style={{ fontSize: 28 }}>{pending.length + payWait}</b></button>
           <div className="card pad"><div className="muted">Bugungi savdo (hammasi)</div><b className="num" style={{ fontSize: 22 }}>{money(todayAll)}</b></div>
         </div>
 
         {tab === 'shops' && <>
           <div className="head"><h1>Do'konlar</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
-              <span style={{ width: 130 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))} /></span>
+              <span style={{ width: 160 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={MONTHS} /></span>
               <button className="btn" onClick={makeCode}><Icon name="plus" size={18} />Yangi do'kon uchun kod</button>
             </div>
           </div>
@@ -99,7 +102,7 @@ export function Admin() {
                 const [t, c] = status(s)
                 return (
                   <tr key={s.id}>
-                    <td><b>{s.name}</b><div className="muted num" style={{ fontSize: 12 }}>{s.owner_name ? s.owner_name + ' · ' : ''}{formatPhone(s.owner_phone)}</div>{s.admin_note && <div style={{ fontSize: 12, color: 'var(--gold-d)' }}>📝 {s.admin_note}</div>}</td>
+                    <td><b>{s.name}</b>{s.parent_name && <span className="tag info" style={{ marginLeft: 6 }}>{s.parent_name} filiali</span>}<div className="muted num" style={{ fontSize: 12 }}>{s.owner_name ? s.owner_name + ' · ' : ''}{formatPhone(s.owner_phone)}</div>{s.admin_note && <div style={{ fontSize: 12, color: 'var(--gold-d)' }}>📝 {s.admin_note}</div>}</td>
                     <td><span className={'tag ' + (planOf(s) > 1 ? 'ok' : 'info')}>{versionOf(s).n} · {versionOf(s).short}</span></td>
                     <td className="num"><b>{s.device_count} / {s.device_limit}</b></td>
                     <td className="muted">{ago(s.last_seen)}</td>
@@ -117,7 +120,7 @@ export function Admin() {
         {tab === 'requests' && <>
           <div className="head"><h1>So'rovlar</h1><span className="muted">Do'konlar versiya, qo'shimcha qurilma yoki muddat so'raydi. To'lovni olgach tasdiqlang.</span></div>
           <div className="card" style={{ overflow: 'hidden' }}>
-            {!reqs.length ? <div className="empty">So'rov yo'q</div> : reqs.map((r) => (
+            {!asks.length ? <div className="empty">So'rov yo'q</div> : asks.map((r) => (
               <div key={r.id} className="line" style={{ padding: '12px 20px', borderTop: '1px solid var(--line)', flexWrap: 'wrap', gap: 10 }}>
                 <div style={{ flex: '1 1 240px' }}><b>{r.shop_name}</b> <span className="muted num">{formatPhone(r.owner_phone ?? null)}</span>
                   <div><b style={{ color: r.kind === 'plan' ? 'var(--blue)' : undefined }}>{reqText(r)}</b>{r.kind === 'device' && <span className="muted num"> · {2 * r.amount}$ / oy</span>} <span className="muted num">· {dateOf(r.created_at)}</span></div></div>
@@ -130,11 +133,12 @@ export function Admin() {
           </div>
         </>}
 
-        {tab === 'pay' && <AdminPay />}
+        {tab === 'pay' && <AdminPay list={pays} onChanged={load} />}
+        {tab === 'set' && <AdminPaySettings />}
         {tab === 'codes' && <>
           <div className="head"><h1>Aktivatsiya kodlari</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
-              <span style={{ width: 130 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))} /></span>
+              <span style={{ width: 160 }}><Picker ariaLabel="Kod muddati" title="Kod muddati" value={String(months)} onChange={(v) => setMonths(+v)} options={MONTHS} /></span>
               <button className="btn" onClick={makeCode}><Icon name="plus" size={18} />Kod yaratish</button>
             </div>
           </div>
@@ -144,7 +148,7 @@ export function Admin() {
               <tbody>{codes.map((c) => (
                 <tr key={c.code}>
                   <td><button className="chip num" onClick={() => { navigator.clipboard?.writeText(c.code); toast('Nusxa olindi') }}>{c.code}</button></td>
-                  <td>{c.months} oy</td>
+                  <td>{c.months ? c.months + ' oy' : 'Sinov'}</td>
                   <td className="num">{dateOf(c.created_at)}</td>
                   <td>{c.used_at ? <span className="tag info">Ishlatilgan: {c.shop_name}</span> : <span className="tag ok">Bo'sh</span>}</td>
                   <td style={{ textAlign: 'right' }}>{!c.used_at && <button className="btn ghost" style={{ minHeight: 36, color: 'var(--red)' }} onClick={() => confirm(`${c.code} o'chirilsinmi?`) && act(() => api.adminDeleteCode(c.code), "O'chirildi")}>O'chirish</button>}</td>
@@ -199,7 +203,7 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
           <b>Versiya</b>
           <VersionCards current={planOf(s)} picked={plan} onPick={setPlan} />
           {plan !== planOf(s) && <div className="banner">Versiya {planOf(s)} → {plan}. O'zgarish "Saqlash" bosilganda kuchga kiradi.</div>}
-          {plan >= 2 && <div className="banner" style={{ background: 'var(--blue-l)', color: 'var(--blue)', borderColor: 'transparent' }}><Icon name="clock" />2-versiya imkoniyatlari tayyor bo'lishi bilan shu do'konda o'zi yoqiladi.</div>}
+          {s.parent_name && <div className="banner"><Icon name="alert" />Bu filial. Versiya va muddat bosh do'kon ({s.parent_name}) bilan birga o'zgaradi.</div>}
         </section>
 
         <section className="ai-adm">

@@ -300,14 +300,16 @@ const cache = new Map<string, Kind>()
 export function useKind(): Kind {
   const { shop } = useShop()
   const ov = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f) }, () => scaleOverride(shop.id))
-  const key = shop.shop_type + '|' + ov
+  const own = shop.settings?.cats ?? [], key = shop.shop_type + '|' + ov + '|' + JSON.stringify(own)
   let k = cache.get(key)
   if (!k) {
     const b = kindOf(shop.shop_type)
     const scale = ov ?? b.scale
     // Tarozi o'chirilgan bo'lsa, "kg" birligi ham taklif qilinmaydi (oziq-ovqatda saqlanadi)
     const units = scale ? (b.units.includes('kg') ? b.units : [...b.units, 'kg']) : b.units
-    k = { ...b, scale, units }
+    // Do'kon o'zi qo'shgan yoki nomini o'zgartirgan kategoriyalar
+    const cats = [...b.cats.map((c) => ({ ...c, label: own.find((o) => o.id === c.id)?.name ?? c.label })), ...own.filter((o) => !b.cats.some((c) => c.id === o.id)).map((o) => ({ id: o.id, label: o.name, variants: b.sizes.length > 0, fields: b.fields.map((f) => f.key) }))]
+    k = { ...b, scale, units, cats }
     cache.set(key, k)
   }
   return k

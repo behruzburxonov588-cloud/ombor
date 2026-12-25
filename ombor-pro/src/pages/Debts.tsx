@@ -1,188 +1,308 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api, errText } from '../lib/api'
-import type { Contact, ContactKind, HistoryRow, Installment } from '../lib/types'
-import { planOf, dmy } from '../lib/installment'
-import { dateOf, formatPhone, initials, money, parseMoney, tint } from '../lib/format'
+import type { ContactKind, LedgerRow } from '../lib/types'
+import { dmy, planOf } from '../lib/installment'
+import { loadDebts, STATE, type DebtData, type Debtor, type DebtState } from '../lib/debt'
+import { dateOf, formatPhone, initials, matchPerson, money, parseMoney, phoneDigits, qty, timeOf, tint } from '../lib/format'
+import { autoPrint } from '../lib/printer'
+import { PAY_NAME } from '../lib/pay'
 import { useShop } from '../session'
 import { Icon } from '../components/Icon'
 import { Stat } from '../components/Stat'
 import { Empty } from '../components/Empty'
+import { Sheet } from '../components/Sheet'
+import { ContactForm } from '../components/ContactForm'
+import { addDays, DueField } from '../components/DueField'
+import { printDebt, printPay } from '../components/Receipt'
 import { useToast } from '../components/Toast'
+
+type Filter = 'all' | 'active' | 'today' | 'late' | 'part' | 'closed'
+const FILTERS: [Filter, string, (d: Debtor) => boolean][] = [
+  ['all', 'Barchasi', () => true],
+  ['active', 'Faol', (d) => d.c.balance > 0],
+  ['today', 'Bugun', (d) => d.today > 0],
+  ['late', "Muddati o'tgan", (d) => d.late > 0],
+  ['part', "Qisman to'langan", (d) => d.c.balance > 0 && d.pct > 0],
+  ['closed', "To'liq yopilgan", (d) => d.state === 'closed'],
+]
+const ORDER: DebtState[] = ['late', 'today', 'part', 'active', 'closed', 'none']
+const Face = ({ d, size = 46 }: { d: Debtor; size?: number }) => <span className="dbt-av" style={{ background: tint(d.c.name), width: size, height: size, fontSize: size / 2.9 }}>{d.c.photo_url ? <img src={d.c.photo_url} alt="" /> : initials(d.c.name)}</span>
+const State = ({ s }: { s: DebtState }) => <span className={'tag ' + STATE[s][1]}>{STATE[s][0]}</span>
 
 export function Debts() {
   const { shop } = useShop()
   const toast = useToast()
-  const [kind, setKind] = useState<ContactKind>('customer')
-  const [list, setList] = useState<Contact[]>([])
+  const [sp, setSp] = useSearchParams()
+  const [kind, setKind] = useState<ContactKind>(sp.get('kim') === 'yetkazib' ? 'supplier' : 'customer')
+  const [data, setData] = useState<DebtData | null>(null)
+  const [err, setErr] = useState('')
   const [q, setQ] = useState('')
-  const [onlyDebt, setOnlyDebt] = useState(true)
-  const [sel, setSel] = useState<Contact | null>(null)
-  const [hist, setHist] = useState<HistoryRow[]>([])
-  const [amt, setAmt] = useState('')
-  const [method, setMethod] = useState<'cash' | 'card'>('cash')
-  const [adding, setAdding] = useState<{ name: string; phone: string } | null>(null)
-  // Muddatli to'lovlar: ochiq jadvallar (ro'yxat uchun) va tanlangan mijozning hammasi
-  const [plans, setPlans] = useState<Installment[]>([])
-  const [selPlans, setSelPlans] = useState<Installment[]>([])
-  const [onlyInst, setOnlyInst] = useState(false)
-
-  const load = async (keep?: string) => {
-    api.installments(shop.id).then(setPlans).catch(() => setPlans([]))
-    const l = await api.contacts(shop.id, kind)
-    setList(l)
-    const s = l.find((c) => c.id === keep) ?? null
-    setSel(s)
-  }
-  useEffect(() => { load().catch((e) => toast(errText(e), 'err')); setSel(null) }, [shop.id, kind])
-  useEffect(() => {
-    if (!sel) return
-    api.history(shop.id, sel).then(setHist).catch(() => {})
-    api.installments(shop.id, sel.id).then((ps) => {
-      setSelPlans(ps)
-      // muddatli mijozda: odatda shu oy to'lashi kerak bo'lgan summa taklif qilinadi
-      const due = ps.filter((p) => !p.closed_at).reduce((a, p) => { const x = planOf(p); return a + (x.late || x.next?.left || 0) }, 0)
-      setAmt(money(due > 0 ? Math.min(due, sel.balance) : Math.max(0, sel.balance)))
-    }).catch(() => { setSelPlans([]); setAmt(money(Math.max(0, sel.balance))) })
-  }, [sel?.id, sel?.balance])
-  const planBy = useMemo(() => {
-    const m: Record<string, { late: number; next: string | null; count: number }> = {}
-    for (const p of plans) { const x = planOf(p); const o = (m[p.contact_id] ??= { late: 0, next: null, count: 0 }); o.late += x.late; o.count++; if (x.next && (!o.next || x.next.due < o.next)) o.next = x.next.due }
-    return m
-  }, [plans])
-  const lateSum = Object.values(planBy).reduce((a, x) => a + x.late, 0)
-  const lateCount = Object.values(planBy).filter((x) => x.late > 0).length
-
-  const shown = useMemo(() => list.filter((c) => (!onlyDebt || c.balance > 0) && (!onlyInst || planBy[c.id]) && (!q || c.name.toLowerCase().includes(q.toLowerCase()) || (c.phone ?? '').includes(q)))
-    .sort((a, b) => (planBy[b.id]?.late ?? 0) - (planBy[a.id]?.late ?? 0)), [list, q, onlyDebt, onlyInst, planBy])
-  const total = list.reduce((a, c) => a + Math.max(0, c.balance), 0)
+  const [f, setF] = useState<Filter>((sp.get('f') as Filter) || 'active')
+  const [form, setForm] = useState<string | null>(null)
+  const openId = sp.get('id')
   const cust = kind === 'customer'
 
-  async function pay() {
-    if (!sel) return
-    const a = parseMoney(amt)
-    if (a <= 0) return toast('Summani kiriting', 'err')
-    try {
-      await api.payDebt(shop.id, sel.id, a, method)
-      toast(cust ? `${money(a)} so'm qabul qilindi` : `${money(a)} so'm to'landi`)
-      await load(sel.id)
-    } catch (e) { toast(errText(e), 'err') }
-  }
-  async function addContact(e: React.FormEvent) {
-    e.preventDefault()
-    if (!adding?.name.trim()) return
-    try { const c = await api.saveContact(shop.id, { kind, name: adding.name.trim(), phone: adding.phone.trim() || null }); setAdding(null); setOnlyDebt(false); await load(c.id) }
-    catch (e) { toast(errText(e), 'err') }
-  }
+  const load = useCallback(async () => {
+    try { const d = await loadDebts(shop.id, kind); setData(d); setErr('') } catch (e) { setErr(errText(e)) }
+  }, [shop.id, kind])
+  useEffect(() => { setData(null); void load() }, [load])
+  const open = (id: string | null) => { const n = new URLSearchParams(sp); if (id) n.set('id', id); else n.delete('id'); setSp(n, { replace: !id }) }
 
-  const quick = sel && sel.balance > 0 ? [...new Set([sel.balance, Math.round(sel.balance / 2 / 1000) * 1000, 500000, 100000])].filter((v) => v > 0 && v <= sel.balance) : []
+  const list = data?.list ?? []
+  const shown = useMemo(() => list.filter(FILTERS.find((x) => x[0] === f)?.[2] ?? (() => true)).filter((d) => matchPerson(d.c, q))
+    .sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state) || b.late - a.late || b.c.balance - a.c.balance), [list, f, q])
+  const sel = openId ? list.find((d) => d.c.id === openId) : undefined
 
-  const top = list.filter((c) => c.balance > 0).sort((a, b) => b.balance - a.balance)[0]
   return (
     <>
       <div className="head">
-        <h1>Qarzlar</h1>
-        <nav className="tabs sp">
-          <button className={cust ? 'on' : ''} onClick={() => setKind('customer')}>Mijozlar</button>
-          <button className={!cust ? 'on' : ''} onClick={() => setKind('supplier')}>Yetkazib beruvchilar</button>
-        </nav>
-        <button className="btn" onClick={() => setAdding({ name: '', phone: '' })}><Icon name="plus" size={18} />Qo'shish</button>
+        <div><h1>Qarzlar</h1><div className="sub">{cust ? 'Kim qancha qarz va qachon qaytaradi' : "Yetkazib beruvchilarga qancha to'lashimiz kerak"}</div></div>
+        <div className="head-acts">
+          <nav className="tabs"><button className={cust ? 'on' : ''} onClick={() => setKind('customer')}>Mijozlar</button><button className={!cust ? 'on' : ''} onClick={() => setKind('supplier')}>Yetkazib beruvchilar</button></nav>
+          <button className="btn" onClick={() => setForm('')}><Icon name="plus" size={18} />Qo'shish</button>
+        </div>
       </div>
-      <div className="stats">
-        <Stat icon="book" tone={total > 0 ? 'red' : 'teal'} label={cust ? 'Mijozlar bizga qarz' : 'Biz yetkazib beruvchilarga qarz'} value={<>{money(total)} <small>so'm</small></>} />
-        <Stat icon="users" label="Qarzdorlar soni" value={<>{list.filter((c) => c.balance > 0).length} <small>ta</small></>} sub={`jami ${list.length} ta ${cust ? 'mijoz' : 'yetkazib beruvchi'}`} />
-        {cust && plans.length > 0
-          ? <Stat icon="calendar" tone={lateSum > 0 ? 'red' : 'teal'} label="Muddati o'tgan to'lovlar" value={lateSum > 0 ? money(lateSum) : "Yo'q"} sub={lateSum > 0 ? `${lateCount} ta mijoz kechiktirgan` : `${plans.length} ta muddatli to'lov, hammasi o'z vaqtida`} />
-          : <Stat icon="alert" tone="gold" label="Eng katta qarz" value={money(Math.max(0, ...list.map((c) => c.balance)))} sub={top?.name} />}
+      {err && <div className="banner err"><Icon name="alert" /><span style={{ flex: 1 }}>{err}</span><button className="btn sec" onClick={() => void load()}>Qayta yuklash</button></div>}
+      <div className="stats dbt-stats">
+        <Stat icon="handcoin" tone={data?.total ? 'red' : 'teal'} label="Jami qarzdorlik" value={money(data?.total ?? 0)} sub="so'm" />
+        <Stat icon="users" label={cust ? 'Qarzdorlar soni' : 'Kimlarga qarzmiz'} value={data?.count ?? 0} sub={`jami ${list.length} ta`} />
+        {cust && <Stat icon="calendar" tone="gold" label="Bugun olinadigan" value={money(data?.today ?? 0)} sub="so'm" />}
+        {cust && <Stat icon="alert" tone={data?.late ? 'red' : 'teal'} label="Muddati o'tgan" value={money(data?.late ?? 0)} sub={data?.lateCount ? `${data.lateCount} ta mijoz` : "Kechikkan yo'q"} />}
+        <Stat icon="cash" tone="teal" label={cust ? 'Bugun qaytarilgan' : "Bugun to'landi"} value={money(data?.paidToday ?? 0)} sub="so'm" />
       </div>
-      <div className="cols">
-        <section className="col-main">
-          <div className="row debt-filter" style={{ alignItems: 'center' }}>
-            <input className="fld" style={{ flex: '1 1 220px' }} placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" />
-            <button className={'chip' + (onlyDebt ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyDebt(!onlyDebt)} aria-pressed={onlyDebt}>Qarzi borlar</button>
-            {cust && plans.length > 0 && <button className={'chip' + (onlyInst ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyInst(!onlyInst)} aria-pressed={onlyInst}><Icon name="calendar" size={16} />Muddatli ({Object.keys(planBy).length})</button>}
-          </div>
-          {adding && (
-            <form className="card pad row" onSubmit={addContact} style={{ border: '2px solid var(--blue)' }}>
-              <label className="lb" style={{ flex: '2 1 200px' }}>Ism<input className="fld" autoFocus value={adding.name} onChange={(e) => setAdding({ ...adding, name: e.target.value })} /></label>
-              <label className="lb" style={{ flex: '1 1 160px' }}>Telefon<input className="fld num" value={adding.phone} onChange={(e) => setAdding({ ...adding, phone: e.target.value })} placeholder="+998" /></label>
-              <button className="btn">Saqlash</button><button type="button" className="btn ghost" onClick={() => setAdding(null)}>Bekor</button>
-            </form>
-          )}
-          <div className="card scroll-x">
-            {!shown.length ? (cust ? <Empty icon="users" title={onlyDebt ? "Qarzdor mijoz yo'q" : "Mijozlar ro'yxati bo'sh"} text="Kassada «Qarzga» tugmasi bilan sotsangiz, mijoz va uning qarzi shu yerda paydo bo'ladi." /> : <Empty icon="users" title="Yetkazib beruvchilar yo'q" text="Tovar qabul qilishda «Kimdan keldi» ni yozsangiz, u shu yerda paydo bo'ladi. To'lanmagan pul qarz bo'lib turadi." />) : (
-              <table className="tbl">
-                <thead><tr><th>{cust ? 'Mijoz' : 'Yetkazib beruvchi'}</th><th className="hide-sm">Telefon</th><th style={{ textAlign: 'right' }}>{cust ? 'Bizga qarzi' : 'Bizning qarzimiz'}</th></tr></thead>
-                <tbody>
-                  {shown.map((c) => (
-                    <tr key={c.id} className={sel?.id === c.id ? 'sel' : ''}>
-                      <td><button className="who-btn" onClick={() => setSel(c)}><span className="av" style={{ background: tint(c.name) }}>{initials(c.name)}</span><span>{c.name}{c.phone && <small className="only-sm num">{formatPhone(c.phone)}</small>}
-                        {planBy[c.id] && <small className={'inst-tag num' + (planBy[c.id].late ? ' late' : '')}>{planBy[c.id].late ? `Kechikkan ${money(planBy[c.id].late)}` : planBy[c.id].next ? `Muddatli · keyingi ${dmy(planBy[c.id].next!)}` : 'Muddatli'}</small>}</span></button></td>
-                      <td className="num muted hide-sm">{formatPhone(c.phone) || '—'}</td>
-                      <td className="num" style={{ textAlign: 'right' }}><span className={'amt ' + (c.balance > 0 ? 'bad' : 'ok')}>{c.balance > 0 ? money(c.balance) : "Qarzi yo'q"}</span></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
-          </div>
-        </section>
-
-        <aside className="card pad col-side sticky">
-          {!sel ? <div className="empty pick-hint"><Icon name="users" size={32} />Ro'yxatdan birini tanlang</div> : (
-            <>
-              <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
-                <div className="thumb" style={{ width: 56, height: 56, borderRadius: '50%', background: 'var(--blue-l)', fontSize: 20 }}>{initials(sel.name)}</div>
-                <div><b style={{ fontSize: 19 }}>{sel.name}</b><div className="muted num">{formatPhone(sel.phone)}</div></div>
-              </div>
-              <div style={{ background: sel.balance > 0 ? 'var(--red-l)' : 'var(--teal-l)', color: sel.balance > 0 ? 'var(--red)' : 'var(--teal-d)', borderRadius: 12, padding: 16 }}>
-                <div style={{ fontSize: 14, fontWeight: 600 }}>{cust ? 'Bizga qarzi' : 'Bizning qarzimiz'}</div>
-                <div className="num" style={{ fontSize: 30, fontWeight: 800 }}>{money(sel.balance)} so'm</div>
-              </div>
-              {selPlans.filter((p) => !p.closed_at).map((p) => {
-                const x = planOf(p)
-                return (
-                  <div className="plan" key={p.id}>
-                    <div className="plan-h"><Icon name="calendar" size={18} /><b>Muddatli to'lov{p.sale_number ? ` · chek #${p.sale_number}` : ''}</b>{x.late > 0 ? <span className="tag bad">Kechikkan</span> : <span className="tag ok">O'z vaqtida</span>}</div>
-                    <div className="plan-bar" aria-label={`${x.pct}% to'landi`}><i style={{ width: x.pct + '%' }} /></div>
-                    <div className="plan-meta num"><span>To'landi <b>{money(p.paid + p.down)}</b> / {money(p.total)}</span><span>{x.paidMonths}/{p.months} oy</span></div>
-                    {x.late > 0 && <div className="banner err" style={{ margin: 0 }}>Muddati o'tgan: <b className="num">{money(x.late)} so'm</b></div>}
-                    {x.next && <div className="plan-next num"><span>Keyingi to'lov</span><b>{money(x.next.left)} so'm</b><small>{dmy(x.next.due)}</small></div>}
-                    <details className="plan-list">
-                      <summary>To'lov jadvali ({p.months} oy)</summary>
-                      <ol>{x.rows.map((r) => <li key={r.n} className={r.state}><span className="num">{r.n}. {dmy(r.due)}</span><b className="num">{money(r.amount)}</b><em>{r.state === 'paid' ? "To'langan" : r.state === 'late' ? 'Kechikkan' : r.state === 'part' ? 'Qisman' : 'Kutilmoqda'}</em></li>)}</ol>
-                    </details>
-                  </div>
-                )
-              })}
-              {sel.balance > 0 && (
-                <div className="card" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
-                  <label className="lb">{cust ? "Qancha to'ladi?" : "Qancha to'laymiz?"}<input className="fld num" inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value)} style={{ fontSize: 20, fontWeight: 700, minHeight: 52 }} /></label>
-                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    {quick.map((v, i) => <button key={v} className={'chip num' + (parseMoney(amt) === v ? ' on' : '')} onClick={() => setAmt(money(v))}>{i === 0 ? 'Hammasi' : money(v)}</button>)}
-                  </div>
-                  <div className="seg" style={{ gridTemplateColumns: '1fr 1fr' }}>
-                    <button className={method === 'cash' ? 'on' : ''} onClick={() => setMethod('cash')}>Naqd</button>
-                    <button className={method === 'card' ? 'on' : ''} onClick={() => setMethod('card')}>Karta</button>
-                  </div>
-                  <button className="btn ok big" onClick={pay}>{cust ? 'Qarzni qabul qilish' : "To'lov qilish"}</button>
-                  <div className="muted num" style={{ fontSize: 14 }}>Qoladi: <b style={{ color: 'var(--ink)' }}>{money(Math.max(0, sel.balance - parseMoney(amt)))} so'm</b></div>
-                </div>
-              )}
-              {sel.phone && <a className="btn sec" href={'tel:' + sel.phone}><Icon name="phone" size={18} />Qo'ng'iroq qilish</a>}
-              <div>
-                <b style={{ display: 'block', marginBottom: 6 }}>Tarix</b>
-                {!hist.length && <div className="muted" style={{ fontSize: 14 }}>Hali harakat yo'q</div>}
-                {hist.map((h, i) => (
-                  <div key={i} className="row" style={{ justifyContent: 'space-between', padding: '10px 0', borderBottom: '1px solid #EEF1F7', flexWrap: 'nowrap' }}>
-                    <div><div style={{ fontWeight: 600, fontSize: 14 }}>{h.text}</div><div className="muted num" style={{ fontSize: 13 }}>{dateOf(h.at)}</div></div>
-                    <b className="num" style={{ color: h.amount > 0 ? 'var(--red)' : 'var(--teal-d)' }}>{h.amount > 0 ? '+' : '−'}{money(Math.abs(h.amount))}</b>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </aside>
+      <div className="toolbar dbt-bar">
+        <span className="search grow"><Icon name="search" /><input className="fld" placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" /></span>
+        <div className="seg-chips">{FILTERS.filter(([k]) => cust || (k !== 'today' && k !== 'late')).map(([k, l, fn]) => <button key={k} className={'chip' + (f === k ? ' on' : '') + (k === 'late' && data?.lateCount ? ' hot' : '')} aria-pressed={f === k} onClick={() => setF(k)}>{l} <span className="num">{list.filter(fn).length}</span></button>)}</div>
       </div>
+      {!data && !err ? <div className="dbt-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="card dbt-c skel" />)}</div>
+        : !shown.length ? !err && <div className="card">{list.length ? <Empty icon="check" title={q ? 'Topilmadi' : f === 'late' ? "Kechikkan qarz yo'q" : "Bu ro'yxat bo'sh"} />
+          : <Empty icon="handcoin" title={cust ? "Qarzdor mijoz yo'q" : "Yetkazib beruvchilar yo'q"} text={cust ? 'Kassada «Qarzga sotish» bilan sotsangiz, mijoz va uning qarzi shu yerda chiqadi.' : "Tovar qabul qilganda to'lanmagan pul shu yerda qarz bo'lib turadi."} />}</div>
+          : <div className="dbt-grid">{shown.map((d) => <Card key={d.c.id} d={d} cust={cust} onOpen={() => open(d.c.id)} onDone={load} />)}</div>}
+      {sel && <Profile key={sel.c.id} d={sel} cust={cust} onClose={() => open(null)} onEdit={() => setForm(sel.c.id)} onDone={load} />}
+      {openId && data && !sel && !err && <Gone onSeen={() => { toast(cust ? 'Mijoz topilmadi' : 'Topilmadi', 'err'); open(null) }} />}
+      {form !== null && <ContactForm id={form || undefined} kind={kind} onClose={() => setForm(null)} onSaved={async (c) => { setForm(null); await load(); if (!form) open(c.id) }} />}
     </>
+  )
+}
+function Gone({ onSeen }: { onSeen: () => void }) { const r = useRef(false); useEffect(() => { if (!r.current) { r.current = true; onSeen() } }); return null }
+
+const dueText = (d: Debtor): [string, string] | null => d.late > 0 ? ['bad', `Kechikkan: ${money(d.late)}`] : d.today > 0 ? ['warn', `Bugun: ${money(d.today)}`] : d.next ? ['', `${dmy(d.next.due)} gacha: ${money(d.next.amount)}`] : null
+
+function Card({ d, cust, onOpen, onDone }: { d: Debtor; cust: boolean; onOpen: () => void; onDone: () => Promise<void> }) {
+  const [pay, setPay] = useState(false), due = dueText(d), has = d.c.balance > 0
+  return (
+    <article className={'card dbt-c ' + d.state}>
+      <button className="dbt-open" onClick={onOpen} aria-label={d.c.name + ' daftari'}>
+        <Face d={d} />
+        <span className="dbt-n"><b>{d.c.name}</b><small className="num">{formatPhone(d.c.phone) || "telefon yo'q"}</small></span>
+        <State s={d.state} />
+      </button>
+      {has && <>
+        <div className="dbt-sum num"><b>{money(d.c.balance)}</b><span>so'm</span>{due && <em className={due[0]}>{due[1]}</em>}</div>
+        <div className="dbt-bar2" role="img" aria-label={`${d.pct}% qaytarilgan`}><i style={{ width: d.pct + '%' }} /></div>
+      </>}
+      <div className="dbt-meta num"><span>{d.last ? <>Oxirgi to'lov {dateOf(d.last.at)}, {money(d.last.amount)}</> : has ? "Hali to'lov qilmagan" : "Qarzi yo'q"}</span>{has && <span>{d.pct}%</span>}</div>
+      {has && <div className="dbt-acts"><button className="btn" onClick={() => setPay(true)}><Icon name="cash" size={18} />{cust ? "To'lov olish" : "To'lash"}</button>{d.c.phone && <a className="btn sec" href={'tel:+' + phoneDigits(d.c.phone)} aria-label={d.c.name + "ga qo'ng'iroq qilish"}><Icon name="phone" size={18} /></a>}</div>}
+      {pay && <PaySheet d={d} cust={cust} onClose={() => setPay(false)} onDone={onDone} />}
+    </article>
+  )
+}
+
+const METHOD = { cash: 'naqd', card: 'karta' } as Record<string, string>
+const TEXT: Record<LedgerRow['kind'], [string, string]> = {
+  sale: ['cart', 'Qarzga savdo'], return: ['undo', 'Chek qaytarildi'], receipt: ['truck', 'Tovar olindi'], receipt_cancel: ['undo', 'Kirim bekor qilindi'],
+  pay: ['cash', "To'lov"], refund: ['undo', 'Ortiqcha pul qaytarildi'], cancel: ['x', "To'lov bekor qilindi"], add: ['edit', "Qo'lda yozildi"],
+}
+type Tab = 'all' | 'items' | 'pays' | 'log'
+const TABS: [Tab, string][] = [['all', 'Umumiy'], ['items', 'Mahsulotlar'], ['pays', "To'lovlar"], ['log', 'Qarz tarixi']]
+
+function Profile({ d, cust, onClose, onEdit, onDone }: { d: Debtor; cust: boolean; onClose: () => void; onEdit: () => void; onDone: () => Promise<void> }) {
+  const { shop, role } = useShop(), toast = useToast()
+  const [rows, setRows] = useState<LedgerRow[] | null>(null)
+  const [tab, setTab] = useState<Tab>('all')
+  const [act, setAct] = useState<'pay' | 'add' | 'remind' | null>(null)
+  const [dueOf, setDueOf] = useState<{ id: string; due: string | null } | null>(null)
+  const [cancel, setCancel] = useState<LedgerRow | null>(null)
+  const c = d.c
+  useEffect(() => { api.debtLedger(shop.id, c.id).then(setRows).catch((e) => { setRows([]); toast(errText(e), 'err') }) }, [shop.id, c.id, c.balance, d.last?.at, toast])
+  useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [onClose])
+  // Har harakatdan keyin qancha qolgani: hozirgi qarzdan orqaga hisoblanadi
+  const log = useMemo(() => { let b = c.balance; return (rows ?? []).map((r) => { const after = b; b -= r.delta; return { ...r, after, before: b } }) }, [rows, c.balance])
+  const items = useMemo(() => {
+    const m = new Map<string, { name: string; unit: string; qty: number; total: number; at: string }>()
+    for (const r of rows ?? []) if (!r.canceled) for (const i of r.items ?? []) { const k = i.name + '|' + i.unit, x = m.get(k); if (x) { x.qty += i.qty; x.total += i.total } else m.set(k, { name: i.name, unit: i.unit, qty: i.qty, total: i.total, at: r.at }) }
+    return [...m.values()].sort((a, b) => b.total - a.total)
+  }, [rows])
+  const pays = log.filter((r) => r.kind === 'pay' || r.kind === 'cancel' || r.kind === 'refund')
+  const reprint = (r: (typeof log)[number]) => printPay({ name: c.name, before: r.before, amount: r.amount, method: r.method ?? 'cash', at: r.at, who: r.who, note: r.note, supplier: !cust }, shop)
+  const due = dueText(d)
+
+  async function saveDue() {
+    if (!dueOf) return
+    try { await api.setDue(shop.id, dueOf.id, dueOf.due); setDueOf(null); toast('Muddat saqlandi'); await onDone() } catch (e) { toast(errText(e), 'err') }
+  }
+  return (
+    <div className="overlay dbt-over" onMouseDown={onClose}>
+      <aside className="drawer dbt-dr" role="dialog" aria-label={c.name} onMouseDown={(e) => e.stopPropagation()}>
+        <div className="dbt-top"><button className="back" onClick={onClose} aria-label="Orqaga"><Icon name="back" size={22} /></button><button className="btn ghost" onClick={onEdit}><Icon name="edit" size={18} />Tahrirlash</button></div>
+        <div className="dbt-who"><Face d={d} size={64} /><div><h2>{c.name}</h2><span className="num">{formatPhone(c.phone) || "Telefon yozilmagan"}</span>{c.address && <span>{c.address}</span>}</div></div>
+        {c.note && <p className="dbt-note">{c.note}</p>}
+        <div className={'dbt-hero ' + (c.balance > 0 ? d.state : 'zero')}>
+          <small>{cust ? 'Hozirgi qarzi' : 'Bizning qarzimiz'}</small>
+          <b className="num">{money(Math.max(0, c.balance))} <span>so'm</span></b>
+          {c.balance > 0 && <><div className="dbt-bar2"><i style={{ width: d.pct + '%' }} /></div><div className="dbt-hm num"><span>{money(d.taken)} dan {d.pct}% qaytarilgan</span>{due && <span>{due[1]}</span>}</div></>}
+        </div>
+        <div className="dbt-quick">
+          <button disabled={c.balance <= 0} onClick={() => setAct('pay')}><i><Icon name="cash" /></i>{cust ? "To'lov olish" : "To'lash"}</button>
+          <button onClick={() => setAct('add')}><i><Icon name="plus" /></i>Qarz qo'shish</button>
+          {c.phone && <a href={'tel:+' + phoneDigits(c.phone)}><i><Icon name="phone" /></i>Qo'ng'iroq</a>}
+          {cust && <button disabled={c.balance <= 0} onClick={() => setAct('remind')}><i><Icon name="bell" /></i>Eslatma</button>}
+          <button onClick={() => void printDebt(d, shop, !cust)}><i><Icon name="receipt" /></i>Chek chiqarish</button>
+        </div>
+        <nav className="tabs dbt-tabs" aria-label="Bo'limlar">{TABS.map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</nav>
+        {!rows ? <div className="muted">Yuklanmoqda…</div> : <div className="dbt-body" key={tab}>
+          {tab === 'all' && <>
+            {!d.open.length && !d.plans.length && <Empty icon="check" title="Ochiq qarz yo'q" />}
+            {d.open.map((o) => <div key={o.id} className="dbt-row">
+              <div><b>{o.number ? `Chek #${o.number}` : cust ? "Qo'lda yozilgan qarz" : 'Olingan tovar'}</b><small className="num">{dateOf(o.at)}, {money(o.amount)} so'm{o.note ? `, ${o.note}` : ''}</small>
+                {cust && <button className={'dbt-due num' + (o.due_on ? '' : ' none')} onClick={() => setDueOf({ id: o.id, due: o.due_on })}><Icon name="calendar" size={14} />{o.due_on ? dmy(o.due_on) : "Muddat qo'yish"}</button>}</div>
+              <span className="num"><b>{money(o.left)}</b><small>qoldi</small></span>
+            </div>)}
+            {d.plans.filter((p) => !p.closed_at).map((p) => { const x = planOf(p); return (
+              <div className="plan" key={p.id}>
+                <div className="plan-h"><Icon name="calendar" size={18} /><b>Bo'lib to'lash{p.sale_number ? `, chek #${p.sale_number}` : ''}</b>{x.late > 0 ? <span className="tag bad">Kechikkan</span> : <span className="tag ok">O'z vaqtida</span>}</div>
+                <div className="plan-bar" aria-label={`${x.pct}% to'landi`}><i style={{ width: x.pct + '%' }} /></div>
+                <div className="plan-meta num"><span>To'landi <b>{money(p.paid + p.down)}</b> / {money(p.total)}</span><span>{x.paidMonths}/{p.months} oy</span></div>
+                {x.next && <div className="plan-next num"><span>Keyingi to'lov</span><b>{money(x.next.left)} so'm</b><small>{dmy(x.next.due)}</small></div>}
+                <details className="plan-list"><summary>To'lov jadvali ({p.months} oy)</summary>
+                  <ol>{x.rows.map((r) => <li key={r.n} className={r.state}><span className="num">{r.n}. {dmy(r.due)}</span><b className="num">{money(r.amount)}</b><em>{r.state === 'paid' ? "To'langan" : r.state === 'late' ? 'Kechikkan' : r.state === 'part' ? 'Qisman' : 'Kutilmoqda'}</em></li>)}</ol></details>
+              </div>) })}
+          </>}
+          {tab === 'items' && (items.length ? items.map((i) => <div key={i.name + i.unit} className="dbt-row"><div><b>{i.name}</b><small className="num">{qty(i.qty, i.unit)}</small></div><span className="num"><b>{money(i.total)}</b></span></div>) : <Empty icon="box" title={cust ? 'Qarzga olingan tovar yo\'q' : "Tovar yo'q"} />)}
+          {tab === 'pays' && (pays.length ? pays.map((r) => <div key={r.id} className={'dbt-row' + (r.canceled ? ' off' : '')}>
+            <div><b>{TEXT[r.kind][1]}{r.method ? `, ${METHOD[r.method] ?? r.method}` : ''}</b><small className="num">{dateOf(r.at)} {timeOf(r.at)}{r.who ? `, ${r.who}` : ''}{r.note ? `, ${r.note}` : ''}</small>{r.canceled && <span className="tag bad">Bekor qilingan</span>}</div>
+            <span className="num"><b>{money(r.amount)}</b>{r.kind === 'pay' && !r.canceled && <span className="dbt-ra"><button className="qb" aria-label="To'lov chekini chiqarish" onClick={() => void reprint(r)}><Icon name="printer" size={16} /></button>{role === 'owner' && <button className="qb" aria-label="To'lovni bekor qilish" onClick={() => setCancel(r)}><Icon name="undo" size={16} /></button>}</span>}</span>
+          </div>) : <Empty icon="cash" title="Hali to'lov yo'q" />)}
+          {tab === 'log' && (log.length ? <ol className="dbt-log">{log.map((r) => <li key={r.kind + r.id} className={(r.delta > 0 ? 'up' : 'down') + (r.canceled ? ' off' : '')}>
+            <i><Icon name={TEXT[r.kind][0]} size={16} /></i>
+            <div className="dl-b">
+              <div className="dl-h"><b>{TEXT[r.kind][1]}{r.number ? ` #${r.number}` : ''}</b><b className="num">{r.delta > 0 ? '+' : '−'}{money(Math.abs(r.delta))}</b></div>
+              <small className="num">{dateOf(r.at)} {timeOf(r.at)}{r.who ? `, ${r.who}` : ''}{r.method && r.kind !== 'sale' ? `, ${METHOD[r.method] ?? PAY_NAME[r.method as 'cash']}` : ''}</small>
+              {!!r.items?.length && <ul className="num">{r.items.map((i, n) => <li key={n}><span>{i.name}</span><span>{qty(i.qty, i.unit)} × {money(i.price)}</span></li>)}</ul>}
+              {r.total != null && !!r.paid && <small className="num">Jami {money(r.total)}, shundan {money(r.paid)} darhol to'langan</small>}
+              {r.due_on && <small className="num">Qaytarish kuni {dmy(r.due_on)}</small>}
+              {r.note && <small>{r.note}</small>}
+              <div className="dl-f num"><span>Qoldiq qarz</span><b>{money(r.after)}</b></div>
+            </div></li>)}</ol> : <Empty icon="clock" title="Hali harakat yo'q" />)}
+        </div>}
+      </aside>
+      {act === 'pay' && <PaySheet d={d} cust={cust} onClose={() => setAct(null)} onDone={onDone} />}
+      {act === 'add' && <AddSheet d={d} cust={cust} owner={role === 'owner'} onClose={() => setAct(null)} onDone={onDone} />}
+      {act === 'remind' && <Remind d={d} onClose={() => setAct(null)} />}
+      {dueOf && <Sheet title="Qaytarish kuni" onClose={() => setDueOf(null)} onSubmit={saveDue} foot={<><button type="button" className="btn sec" onClick={() => setDueOf(null)}>Bekor</button><button className="btn">Saqlash</button></>}><DueField value={dueOf.due} onChange={(due) => setDueOf({ ...dueOf, due })} /></Sheet>}
+      {cancel && <CancelSheet r={cancel} name={c.name} onClose={() => setCancel(null)} onDone={onDone} />}
+    </div>
+  )
+}
+
+function PaySheet({ d, cust, onClose, onDone }: { d: Debtor; cust: boolean; onClose: () => void; onDone: () => Promise<void> }) {
+  const { shop, user } = useShop(), toast = useToast()
+  const full = Math.max(0, d.c.balance), want = Math.min(full, d.late + d.today || (d.plans.length ? d.next?.amount ?? full : full))
+  const [amt, setAmt] = useState(money(want))
+  const [method, setMethod] = useState<'cash' | 'card'>('cash')
+  const [note, setNote] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [done, setDone] = useState<Parameters<typeof printPay>[0] | null>(null)
+  // Bitta oyna = bitta to'lov: ikki marta bosilsa ham bir marta yoziladi
+  const [id] = useState(() => crypto.randomUUID()), lock = useRef(false)
+  const a = parseMoney(amt), over = a > full
+  async function save() {
+    if (lock.current || a <= 0 || over) return
+    lock.current = true; setBusy(true)
+    try {
+      const r = await api.payDebt(shop.id, d.c.id, a, method, note.trim() || null, id)
+      const x = { name: d.c.name, before: r.before, amount: a, method, at: new Date().toISOString(), who: user.name, note: note.trim() || null, supplier: !cust }
+      setDone(x); if (cust && autoPrint()) void printPay(x, shop, true)
+      window.dispatchEvent(new Event('ombor-sold')); await onDone()
+    } catch (e) { toast(errText(e), 'err'); lock.current = false } finally { setBusy(false) }
+  }
+  if (done) return (
+    <Sheet title={cust ? "To'lov qabul qilindi" : "To'lov yozildi"} sub={d.c.name} onClose={onClose} foot={<><button className="btn sec" onClick={() => void printPay(done, shop)}><Icon name="printer" size={18} />Chek chiqarish</button><button className="btn" autoFocus onClick={onClose}>Tayyor</button></>}>
+      <div className="done-ic"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} /></svg></div>
+      <Calc before={done.before} amount={done.amount} />
+    </Sheet>)
+  const chips = [...new Set([full, want, Math.round(full / 2 / 1000) * 1000, 500000, 100000])].filter((v) => v > 0 && v <= full).slice(0, 4)
+  return (
+    <Sheet title={cust ? "To'lov olish" : "To'lash"} sub={d.c.name} onClose={onClose} onSubmit={save} foot={<button className="btn ok big wide" disabled={busy || a <= 0 || over}>{busy ? 'Saqlanmoqda…' : `${cust ? 'Qabul qilish' : "To'lash"} · ${money(a)} so'm`}</button>}>
+      <label className="lb">{cust ? "Qancha to'ladi?" : "Qancha to'laymiz?"}<input className="fld num big" autoFocus inputMode="numeric" value={amt} onFocus={(e) => e.target.select()} onChange={(e) => setAmt(e.target.value.replace(/\D/g, '') ? money(parseMoney(e.target.value)) : '')} aria-invalid={over} /></label>
+      <div className="row" style={{ gap: 6 }}>{chips.map((v) => <button type="button" key={v} className={'chip num' + (a === v ? ' on' : '')} onClick={() => setAmt(money(v))}>{v === full ? 'Hammasi' : money(v)}</button>)}</div>
+      {over && <div className="banner err"><Icon name="alert" />Qarzidan ko'p. Eng ko'pi {money(full)} so'm.</div>}
+      <div className="seg" style={{ gridTemplateColumns: '1fr 1fr' }}><button type="button" className={method === 'cash' ? 'on' : ''} onClick={() => setMethod('cash')}>Naqd pul</button><button type="button" className={method === 'card' ? 'on' : ''} onClick={() => setMethod('card')}>Plastik karta</button></div>
+      <Calc before={full} amount={Math.min(a, full)} />
+      <input className="fld" placeholder="Izoh (shart emas)" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} aria-label="Izoh" />
+    </Sheet>
+  )
+}
+const Calc = ({ before, amount }: { before: number; amount: number }) => (
+  <dl className="dbt-calc num"><div><dt>Oldingi qarz</dt><dd>{money(before)}</dd></div><div><dt>To'lov</dt><dd>−{money(amount)}</dd></div><div className="t"><dt>Qoladi</dt><dd>{money(before - amount)} so'm</dd></div></dl>
+)
+
+function AddSheet({ d, cust, owner, onClose, onDone }: { d: Debtor; cust: boolean; owner: boolean; onClose: () => void; onDone: () => Promise<void> }) {
+  const { shop } = useShop(), toast = useToast()
+  const [minus, setMinus] = useState(false)
+  const [amt, setAmt] = useState(''), [note, setNote] = useState('')
+  const [due, setDue] = useState<string | null>(cust ? addDays(30) : null)
+  const [busy, setBusy] = useState(false)
+  const [id] = useState(() => crypto.randomUUID()), lock = useRef(false)
+  const a = parseMoney(amt), bal = Math.max(0, d.c.balance), bad = minus && a > bal
+  async function save() {
+    if (lock.current || !a || bad) return
+    if (!note.trim()) return toast(minus ? 'Nega kamayayotganini yozing' : 'Nima uchun ekanini yozing', 'err')
+    lock.current = true; setBusy(true)
+    try { await api.addDebt(shop.id, d.c.id, minus ? -a : a, minus ? null : due, note.trim(), id); toast(minus ? 'Qarz tuzatildi' : 'Qarz yozildi'); await onDone(); onClose() }
+    catch (e) { toast(errText(e), 'err'); lock.current = false } finally { setBusy(false) }
+  }
+  return (
+    <Sheet title={minus ? 'Qarzni tuzatish' : "Qarz qo'shish"} sub={d.c.name} onClose={onClose} onSubmit={save} foot={<button className="btn big wide" disabled={busy || !a || bad}>{busy ? 'Saqlanmoqda…' : 'Saqlash'}</button>}>
+      {owner && <div className="seg" style={{ gridTemplateColumns: '1fr 1fr' }}><button type="button" className={!minus ? 'on' : ''} onClick={() => setMinus(false)}>Qarz qo'shish</button><button type="button" className={minus ? 'on' : ''} disabled={bal <= 0} onClick={() => setMinus(true)}>Xatoni kamaytirish</button></div>}
+      <p className="muted sh-t">{minus ? "Xato yozilgan qarzni kamaytirish uchun. Pul olgan bo'lsangiz, «To'lov olish» ni bosing." : "Kassadan o'tmagan eski qarz yoki berilgan pul uchun. Bu savdo hisoblanmaydi."}</p>
+      <label className="lb">Summa, so'm<input className="fld num big" autoFocus inputMode="numeric" value={amt} onChange={(e) => setAmt(e.target.value.replace(/\D/g, '') ? money(parseMoney(e.target.value)) : '')} /></label>
+      <label className="lb">{minus ? 'Sababi' : 'Nima uchun'}<input className="fld" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder={minus ? 'Masalan: ikki marta yozilgan' : 'Masalan: eski daftardan'} /></label>
+      {!minus && cust && <DueField value={due} onChange={setDue} />}
+      {bad ? <div className="banner err"><Icon name="alert" />Qarzidan ko'p kamaytirib bo'lmaydi: {money(bal)} so'm.</div>
+        : <dl className="dbt-calc num"><div><dt>Hozirgi qarz</dt><dd>{money(bal)}</dd></div><div><dt>{minus ? 'Kamayadi' : "Qo'shiladi"}</dt><dd>{minus ? '−' : '+'}{money(a)}</dd></div><div className="t"><dt>Bo'ladi</dt><dd>{money(minus ? bal - a : bal + a)} so'm</dd></div></dl>}
+    </Sheet>
+  )
+}
+
+function CancelSheet({ r, name, onClose, onDone }: { r: LedgerRow; name: string; onClose: () => void; onDone: () => Promise<void> }) {
+  const { shop } = useShop(), toast = useToast()
+  const [why, setWhy] = useState(''), [busy, setBusy] = useState(false)
+  async function save() {
+    if (busy) return
+    if (!why.trim()) return toast('Sababini yozing', 'err')
+    setBusy(true)
+    try { await api.cancelPayment(shop.id, r.id, why.trim()); toast("To'lov bekor qilindi"); await onDone(); onClose() } catch (e) { toast(errText(e), 'err'); setBusy(false) }
+  }
+  return <Sheet title="To'lovni bekor qilish" sub={`${name}, ${money(r.amount)} so'm, ${dateOf(r.at)}`} onClose={onClose} onSubmit={save} foot={<><button type="button" className="btn sec" onClick={onClose}>Yo'q</button><button className="btn danger" disabled={busy}>Bekor qilish</button></>}>
+    <p className="muted sh-t">Qarz {money(r.amount)} so'mga qaytadan oshadi. Yozuv o'chmaydi: kim, qachon va nega bekor qilgani tarixda qoladi.</p>
+    <label className="lb">Sababi<input className="fld" autoFocus maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Masalan: boshqa mijozga yozilgan" /></label>
+  </Sheet>
+}
+
+// Eslatma: matnni egasi ko'radi, o'zi yuboradi. Dastur o'zi hech kimga yubormaydi
+function Remind({ d, onClose }: { d: Debtor; onClose: () => void }) {
+  const { shop } = useShop(), toast = useToast(), p = d.c.phone ? '+' + phoneDigits(d.c.phone) : ''
+  const [t, setT] = useState(() => `Assalomu alaykum, ${d.c.name}! ${shop.name} do'konidan qarzingiz ${money(d.c.balance)} so'm.${d.late > 0 ? ` Shundan ${money(d.late)} so'mning muddati o'tgan.` : d.today > 0 ? ` Bugun ${money(d.today)} so'm to'lash kuni.` : d.next ? ` To'lov kuni: ${dmy(d.next.due)}.` : ''} Rahmat!`)
+  const share = async () => { try { await navigator.share({ text: t }) } catch { /* bekor qilindi */ } }
+  return (
+    <Sheet title="Eslatma yuborish" sub={d.c.name} onClose={onClose} foot={<>
+      <button className="btn sec" onClick={() => void navigator.clipboard.writeText(t).then(() => toast('Nusxa olindi'), () => toast("Nusxa olib bo'lmadi", 'err'))}><Icon name="copy" size={18} />Nusxa</button>
+      {'share' in navigator && <button className="btn sec" onClick={() => void share()}><Icon name="share" size={18} />Ulashish</button>}
+      {p && <a className="btn" href={`sms:${p}?body=${encodeURIComponent(t)}`}><Icon name="send" size={18} />SMS</a>}</>}>
+      <textarea className="fld" rows={5} value={t} onChange={(e) => setT(e.target.value)} aria-label="Xabar matni" />
+      <p className="muted sh-t">Xabar o'zi ketmaydi. Matnni ko'rib, telefoningizdan o'zingiz yuborasiz.</p>
+    </Sheet>
   )
 }

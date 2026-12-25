@@ -1,24 +1,26 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { BrowserRouter } from 'react-router-dom'
-import '@fontsource-variable/onest'
+import '@fontsource-variable/inter'
 import './styles.css'
+import './ui.css'
 import { applyTheme } from './lib/theme'
 applyTheme()
 import { App } from './App'
 import { SessionProvider } from './session'
 import { ToastProvider } from './components/Toast'
 import { Intro } from './components/Intro'
+import { Crash } from './components/Crash'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <BrowserRouter>
+    <Crash><BrowserRouter>
       <ToastProvider>
         <SessionProvider>
           <App />
           <Intro />
         </SessionProvider>
       </ToastProvider>
-    </BrowserRouter>
+    </BrowserRouter></Crash>
   </StrictMode>,
 )

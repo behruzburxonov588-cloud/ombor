@@ -15,7 +15,7 @@ export function SaleHeader({ refreshKey = 0 }: { refreshKey?: number }) {
   const t = (p: string, label: string) => <Link to={p} className={loc.pathname === p ? 'on' : ''}>{label}</Link>
   return (
     <div className="head">
-      <div><h1>Savdo</h1><div className="sub only-lg">{today()}</div></div>
+      <div><h1>Kassa</h1><div className="sub only-lg">{today()}</div></div>
       <span className="tag info num only-sm" style={{ fontSize: 14, padding: '8px 12px' }}>Bugun {money(st.total)} · {st.count} chek</span>
       <nav className="tabs sp" aria-label="Savdo bo'limlari">{t('/savdo', 'Sotish')}{kind.scale && t('/savdo/tarozi', 'Tarozi')}{t('/savdo/cheklar', 'Cheklar')}{v2On(shop) && t('/savdo/smena', 'Smena')}</nav>
     </div>

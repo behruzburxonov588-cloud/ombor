@@ -1,8 +1,8 @@
 // Ko'rinish: har bir kompyuter/telefon o'zi tanlaydi
 export const THEMES = [
-  { id: 'toza', name: 'Toza', desc: "Oq menyu, yorug' va keng", side: '#ffffff', bg: '#F6F7FA', card: '#ffffff', acc: '#16307A', ink: '#1A2238' },
-  { id: 'kok', name: "Ko'k", desc: "Ko'k menyu, klassik", side: '#16307A', bg: '#F2F5FA', card: '#ffffff', acc: '#16307A', ink: '#1A2238' },
-  { id: 'tun', name: 'Tungi', desc: "Qorong'i, uzoq smenada ko'z charchamaydi", side: '#0A0E16', bg: '#0E131D', card: '#161D2A', acc: '#4FD1A5', ink: '#E9EDF5' },
+  { id: 'toza', name: 'Toza', desc: "Yorug', qora menyu", side: '#191C20', bg: '#F6F7FB', card: '#ffffff', acc: '#4F46E5', ink: '#111827' },
+  { id: 'kok', name: 'Oq', desc: "Oq menyu, yengil", side: '#ffffff', bg: '#F6F7FB', card: '#ffffff', acc: '#4F46E5', ink: '#111827' },
+  { id: 'tun', name: 'Tungi', desc: "Qorong'i, uzoq smenada ko'z charchamaydi", side: '#14161C', bg: '#101218', card: '#1A1D26', acc: '#7C74F2', ink: '#E9EDF5' },
 ] as const
 export type ThemeId = (typeof THEMES)[number]['id']
 const KEY = 'ombor-theme'

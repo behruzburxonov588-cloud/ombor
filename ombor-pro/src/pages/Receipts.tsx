@@ -4,12 +4,14 @@ import type { Sale } from '../lib/types'
 import { money, timeOf } from '../lib/format'
 import { useShop } from '../session'
 import { SaleHeader } from '../components/SaleTabs'
-import { printSale, receiptHtml } from '../components/Receipt'
+import { printSale, ReceiptView, receiptHtml } from '../components/Receipt'
 import { Stat } from '../components/Stat'
 import { Icon } from '../components/Icon'
 import { useToast } from '../components/Toast'
+import { paysOf } from '../lib/pay'
+import type { Pays } from '../lib/types'
 
-const PAY: Record<string, [string, string]> = { cash: ['Naqd', 'ok'], card: ['Karta', 'info'], debt: ['Qarz', 'bad'] }
+const PAY: Record<string, [string, string]> = { cash: ['Naqd', 'ok'], card: ['Karta', 'info'], debt: ['Qarz', 'bad'], mix: ['Aralash', 'warn'] }
 const dayStr = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10) }
 const today = () => dayStr(0)
 
@@ -24,10 +26,11 @@ export function Receipts() {
   useEffect(() => { api.sales(shop.id, day).then(setList).catch((e) => setErr(errText(e))) }, [shop.id, day, key])
   const ok = list.filter((s) => !s.returned_at)
   const sum = ok.reduce((a, s) => a + s.total, 0)
-  const by = (m: string) => ok.filter((s) => s.pay_method === m).reduce((a, s) => a + s.total, 0)
+  const by = (m: keyof Pays) => ok.reduce((a, s) => a + paysOf(s)[m], 0)
   async function giveBack(s: Sale) {
-    if (!confirm(`Chek #${s.number} to'liq qaytarilsinmi? Tovarlar omborga qaytadi${s.pay_method === 'debt' ? ', mijoz qarzi kamayadi' : ''}. Pulni mijozga o'zingiz qaytarasiz.`)) return
-    try { await api.returnSale(s.id); toast('Chek qaytarildi'); setOpen(null); setKey((k) => k + 1) } catch (e) { toast(errText(e), 'err') }
+    const p = paysOf(s), back = [p.cash && `naqd ${money(p.cash)}`, p.card && `karta ${money(p.card)}`].filter(Boolean).join(', ')
+    if (!confirm(`Chek #${s.number} to'liq qaytarilsinmi? Tovarlar omborga qaytadi${p.debt ? ', mijoz qarzi kamayadi' : ''}${s.bonus_used || s.bonus_earned ? ', bonus joyiga qaytadi' : ''}.${back ? ` Mijozga pulini o'zingiz bering: ${back} so'm.` : ' Mijoz oldindan pul bergan bo\'lsa, uni ham qaytaring.'}`)) return
+    try { const r = await api.returnSale(s.id); toast(r.refund > 0 ? `Chek qaytarildi. Qarzga to'lagan pulidan ${money(r.refund)} so'mni ham qaytaring` : 'Chek qaytarildi'); setOpen(null); setKey((k) => k + 1) } catch (e) { toast(errText(e), 'err') }
   }
 
   return (
@@ -58,10 +61,10 @@ export function Receipts() {
                   <td className={s.contact_name ? '' : 'c-hide'}>{s.contact_name ?? '—'}</td>
                   <td>{s.returned_at ? <span className="tag bad">Qaytarilgan</span> : <span className={'tag ' + PAY[s.pay_method][1]}>{PAY[s.pay_method][0]}</span>}</td>
                   <td className="num c-end" style={{ textAlign: 'right', fontWeight: 700 }}>{money(s.total)}</td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button className="btn soft" style={{ minHeight: 36 }} onClick={() => setOpen(s)}>Ochish</button>{' '}
-                    <button className="btn sec" style={{ minHeight: 36 }} onClick={() => printSale(s, shop)} aria-label="Chop etish"><Icon name="printer" size={18} /></button>
-                  </td>
+                  <td><span className="row-acts">
+                    <button className="btn soft" style={{ minHeight: 36 }} onClick={() => setOpen(s)}>Ochish</button>
+                    <button className="btn sec" style={{ minHeight: 36 }} onClick={() => printSale(s, shop)} aria-label="Chop etish" title="Chekni chiqarish"><Icon name="printer" size={18} /></button>
+                  </span></td>
                 </tr>
               ))}
             </tbody>
@@ -72,7 +75,7 @@ export function Receipts() {
         <div className="modal-wrap" onClick={() => setOpen(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label={`Chek #${open.number}`}>
             <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><h2>Chek #{open.number}</h2><button className="qb" aria-label="Yopish" onClick={() => setOpen(null)}><Icon name="x" size={16} /></button></div>
-            <div className="rc-paper"><div className="rc-preview" dangerouslySetInnerHTML={{ __html: receiptHtml(open, shop) }} /></div>
+            <ReceiptView html={receiptHtml(open, shop)} />
             <button className="btn wide" onClick={() => printSale(open, shop)}><Icon name="printer" />Chekni chiqarish</button>
             {open.returned_at ? <div className="banner err">Bu chek qaytarilgan</div> : <button className="btn danger wide" onClick={() => giveBack(open)}>Chekni qaytarish (vozvrat)</button>}
           </div>

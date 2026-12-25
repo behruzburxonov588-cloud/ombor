@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
-import { useLocation } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { api, errText } from '../lib/api'
-import type { Device, Member } from '../lib/types'
+import type { Device, Member, PayInfo, ShopRequest } from '../lib/types'
 import { dateOf, formatPhone, initials, money, shopTypeName, SHOP_TYPES } from '../lib/format'
 import { deviceKey } from '../lib/device'
 import { useKind, setScaleOn } from '../lib/kind'
@@ -9,13 +9,12 @@ import { useShop } from '../session'
 import { useScale, serialSupported } from '../lib/scale'
 import { Icon } from '../components/Icon'
 import { beep, useScanner } from '../lib/scanner'
-import { RequestBox } from '../components/RequestBox'
-import { planOf, versionOf, v2On, aiDaysLeft, AI_PRICE } from '../lib/plan'
+import { RequestBox, reqText } from '../components/RequestBox'
+import { versionOf, v2On, aiDaysLeft, tashkentToday, trialDay, AI_PRICE } from '../lib/plan'
 import { AiPaywall } from '../v2/Ai'
 import { TelegramSec } from '../v2/Telegram'
 import { AiPermsSec } from '../v2/AiPerms'
 import { TrialCard, PlanCards, PayModal } from '../v2/Pay'
-import { VersionCards } from '../components/VersionCards'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
 import { THEMES, getTheme, setTheme, type ThemeId } from '../lib/theme'
@@ -90,6 +89,23 @@ export function Settings() {
   )
 }
 
+// Logotip sozlama ichida kichik rasm bo'lib turadi: chek internetsiz ham to'liq chiqadi
+function LogoRow() {
+  const { shop, reload } = useShop(), toast = useToast(), inp = useRef<HTMLInputElement>(null), [busy, setBusy] = useState(false), logo = shop.settings?.logo
+  async function put(v: string | null) { setBusy(true); try { await api.saveSettings(shop.id, { logo: v }); await reload(); toast(v ? 'Logotip saqlandi' : 'Logotip olib tashlandi') } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) } }
+  async function pick(f?: File) {
+    if (!f) return
+    try {
+      const b = await createImageBitmap(f), k = Math.min(1, 320 / b.width, 160 / b.height), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(b.width * k)); c.height = Math.max(1, Math.round(b.height * k))
+      const g = c.getContext('2d')!; g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(b, 0, 0, c.width, c.height)
+      await put(c.toDataURL('image/jpeg', 0.85))
+    } catch { toast("Bu rasmni ochib bo'lmadi. JPG yoki PNG tanlang.", 'err') } finally { if (inp.current) inp.current.value = '' }
+  }
+  return (
+    <section className="card s2-card"><div className="s2-row"><div className="s2-l"><b>Logotip</b><small>Chek tepasida chiqadi. Oq fondagi qora rasm eng yaxshi ko'rinadi</small></div>
+      <div className="lg-r">{logo && <img src={logo} alt="Do'kon logotipi" />}<button className="btn sec" disabled={busy} onClick={() => inp.current?.click()}><Icon name="image" size={18} />{logo ? 'Almashtirish' : 'Rasm tanlash'}</button>{logo && <button className="qb" disabled={busy} aria-label="Logotipni olib tashlash" onClick={() => put(null)}><Icon name="trash" size={16} /></button>}<input ref={inp} type="file" accept="image/*" hidden onChange={(e) => pick(e.target.files?.[0])} /></div></div></section>)
+}
+
 function ShopSec() {
   const { shop, reload } = useShop()
   const toast = useToast()
@@ -103,6 +119,7 @@ function ShopSec() {
     try { await api.updateShop(shop.id, { ...f, name: f.name.trim(), phone: f.phone || null, address: f.address || null }); toast('Saqlandi'); await reload() } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
   }
   return (<>
+    <LogoRow />
     <section className="card s2-card">
       <div className="s2-row"><div className="s2-l"><b>Do'kon nomi</b><small>Chek tepasida chiqadi</small></div><input className="fld" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} aria-label="Do'kon nomi" /></div>
       <div className="s2-row"><div className="s2-l"><b>Telefon</b><small>Mijozlar siz bilan bog'lanishi uchun</small></div><input className="fld num" value={f.phone} inputMode="tel" placeholder="+998" onChange={(e) => setF({ ...f, phone: e.target.value })} aria-label="Telefon" /></div>
@@ -196,7 +213,6 @@ function DevicesHw() {
   const kind = useKind()
   const { shop } = useShop()
   const [startScale, setStartScale] = useState(localStorage.getItem('ombor-start-scale') === '1')
-  const [autoPrint, setAutoPrint] = useState(localStorage.getItem('ombor-print-after-sale') === '1')
   const [baud, setBaud] = useState(localStorage.getItem('ombor-scale-baud') || '9600')
   const [scanned, setScanned] = useState<{ code: string; name: string | null; n: number } | null>(null)
   const flag = (k: string, v: boolean) => localStorage.setItem(k, v ? '1' : '0')
@@ -210,7 +226,7 @@ function DevicesHw() {
 
   return (
     <section className="card pad hw">
-      <div><h2>Uskunalar</h2><p className="muted" style={{ margin: '4px 0 0' }}>Skaner, chek printeri va tarozini qanday ulash va ishlatish. Hammasi oddiy, dastur o'rnatish shart emas.</p></div>
+      <div><h2>Uskunalar</h2><p className="muted" style={{ margin: '4px 0 0' }}>Skaner, chek printeri va tarozini qanday ulash va ishlatish. Har bir uskunani shu yerda sinab ko'rasiz.</p></div>
 
       <div className="hw-card">
         <div className="hw-h"><span className="hw-ic"><Icon name="search" size={22} /></span><div><b>Shtrix-kod skaneri</b><small>USB yoki simsiz (Bluetooth) skaner</small></div><span className="tag ok">Tayyor</span></div>
@@ -229,17 +245,7 @@ function DevicesHw() {
       </div>
 
       <div className="hw-card">
-        <div className="hw-h"><span className="hw-ic"><Icon name="printer" size={22} /></span><div><b>Chek printeri</b><small>58 yoki 80 mm termo printer</small></div><button className="btn sec" style={{ minHeight: 40 }} onClick={() => window.print()}>Sinash</button></div>
-        <ol className="hw-steps">
-          <li><b>Printerni ulang va yoqing.</b> Printer bilan kelgan drayverni kompyuterga o'rnating (diskda yoki ishlab chiqaruvchi saytida bo'ladi).</li>
-          <li><b>Chrome yoki Edge'da oching.</b> "Sinash" tugmasini bosing, ochilgan oynada printeringizni tanlang.</li>
-          <li><b>Bir marta sozlang.</b> Shu oynada qog'oz o'lchamini printeringizga moslang (58 yoki 80 mm). Brauzer buni eslab qoladi, keyingi safar so'ramaydi.</li>
-          <li><b>Sotish.</b> Sotgandan keyin "Sotildi" oynasida <b>Chek chiqarish</b> tugmasi bo'ladi. Har safar o'zi chiqishini xohlasangiz, pastdagi belgini yoqing.</li>
-        </ol>
-        <label className="sw-row">
-          <span className="sw"><input type="checkbox" checked={autoPrint} onChange={(e) => { setAutoPrint(e.target.checked); flag('ombor-print-after-sale', e.target.checked) }} /><i /></span>
-          <span><b>Har sotuvdan keyin chek o'zi chiqsin</b><small>Odatda o'chiq: chek faqat siz bosganda chiqadi.</small></span>
-        </label>
+        <div className="hw-h"><span className="hw-ic"><Icon name="printer" size={22} /></span><div><b>Printerlar</b><small>Chek va etiketka printerini tanlash, sinash</small></div><Link to="/menyu/printerlar" className="btn">Ochish</Link></div>
       </div>
 
       <div className="hw-card">
@@ -275,47 +281,40 @@ function PlanSec() {
   const { shop } = useShop()
   const toast = useToast()
   const [list, setList] = useState<Device[]>([])
+  const [reqs, setReqs] = useState<ShopRequest[]>([])
+  const [info, setInfo] = useState<PayInfo | null>(null)
+  const [buy, setBuy] = useState<number | null>(null)
   const load = () => api.devices(shop.id).then(setList).catch((e) => toast(errText(e), 'err'))
-  useEffect(() => { load() }, [shop.id])
+  const loadReqs = () => api.myRequests(shop.id).then(setReqs).catch(() => {})
+  useEffect(() => { load(); loadReqs(); api.payInfo().then(setInfo).catch((e) => toast(errText(e), 'err')) }, [shop.id])
   const mine = deviceKey()
   async function remove(d: Device) {
     if (d.device_key === mine) return toast("Hozirgi qurilmani o'chirib bo'lmaydi", 'err')
+    if (!confirm(`"${d.name ?? 'Qurilma'}" o'chirilsinmi?`)) return
     try { await api.removeDevice(d.id); toast("Qurilma o'chirildi"); load() } catch (e) { toast(errText(e), 'err') }
   }
-  const active = !shop.blocked && new Date(shop.paid_until) >= new Date(new Date().toDateString())
-  const [pendingPlan, setPendingPlan] = useState<number | null>(null)
-  useEffect(() => { api.myRequests(shop.id).then((l) => setPendingPlan(l.find((r) => r.kind === 'plan' && r.status === 'pending')?.amount ?? null)).catch(() => {}) }, [shop.id])
-  async function askPlan(n: number) {
-    try { await api.requestMore(shop.id, 'plan', n, null); setPendingPlan(n); toast(`${n}-versiya uchun so'rov adminga yuborildi`) } catch (e) { toast(errText(e), 'err') }
+  const active = !shop.blocked && shop.paid_until >= tashkentToday()
+  const last = reqs.find((r) => r.kind === 'pay' || r.kind === 'plan')
+  const canPay = !!info?.card && info.rate > 0
+  async function choose(n: number) {
+    if (canPay) return setBuy(n)
+    try { await api.requestMore(shop.id, 'plan', n, null); loadReqs(); toast("So'rov adminga yuborildi") } catch (e) { toast(errText(e), 'err') }
   }
-  const [buy, setBuy] = useState<number | null>(null)
-  if (v2On(shop)) return (
-    <>
-      <section className="card pad plan-now">
-        <div><small>Hozirgi tarif</small><b>{versionOf(shop).name}</b></div>
-        <div><small>Muddat</small><b className="num">{active ? `${dateOf(shop.paid_until)} gacha` : 'Tugagan'}</b></div>
-        <div><small>Qurilmalar</small><b className="num">{list.length} / {shop.device_limit}</b></div>
-      </section>
-      <TrialCard />
-      <PlanCards onBuy={setBuy} />
-      {buy && <PayModal plan={buy} onClose={() => setBuy(null)} />}
-    </>
-  )
   return (
     <>
-      <section style={{ borderRadius: 16, background: 'var(--blue)', color: '#fff', padding: 22, display: 'flex', gap: 20, flexWrap: 'wrap', alignItems: 'center' }}>
-        <div style={{ flex: '1 1 240px' }}>
-          <div style={{ fontSize: 14, color: '#C9D5F2' }}>Tarif</div>
-          <div style={{ fontSize: 24, fontWeight: 800 }}>{versionOf(shop).name} · {shop.device_limit} ta qurilma</div>
-          <div style={{ fontSize: 15, color: active ? '#C9D5F2' : '#FFD3CF', marginTop: 4 }}>{active ? `${dateOf(shop.paid_until)} gacha faol` : 'Muddati tugagan'}</div>
-        </div>
-        <div style={{ fontSize: 14, color: '#C9D5F2', maxWidth: 320 }}>3 ta qurilma tarifga kiradi. Har bir qo'shimcha qurilma 2$ / oy. So'rov yuboring, admin tasdiqlagach darhol qo'shiladi.</div>
+      <section className="card pad plan-now">
+        <div><small>Hozirgi tarif</small><b>{versionOf(shop).name}{trialDay(shop) ? ' (sinov)' : ''}</b></div>
+        <div><small>Muddat</small><b className="num" style={active ? undefined : { color: 'var(--red)' }}>{active ? `${dateOf(shop.paid_until)} gacha` : 'Tugagan'}</b></div>
+        <div><small>Qurilmalar</small><b className="num">{list.length} / {shop.device_limit}</b></div>
       </section>
-      <section className="card pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div><h2>Versiya</h2><div className="sub">Sizda {versionOf(shop).name}. Kattaroq versiya kerak bo'lsa, so'rov yuboring. Admin to'lovni kelishib yoqib beradi.</div></div>
-        <VersionCards current={planOf(shop)} onRequest={askPlan} pending={pendingPlan} />
-      </section>
-      <RequestBox shopId={shop.id} />
+      {last?.status === 'pending' && <div className="banner"><Icon name="clock" />{reqText(last)}: admin tekshiryapti. Tasdiqlagach o'zi yoqiladi.</div>}
+      {last?.status === 'rejected' && <div className="banner err"><Icon name="alert" />{reqText(last)}: rad etildi{last.reason ? ` (${last.reason})` : ''}. Qayta yuborishingiz mumkin.</div>}
+      {shop.parent_id ? <div className="banner"><Icon name="alert" />Bu filial. Versiya va to'lov bosh do'kondan boshqariladi.</div> : <>
+        <TrialCard />
+        {info && <PlanCards info={info} pending={last?.status === 'pending' ? last : undefined} onBuy={choose} />}
+        {info && !canPay && <div className="muted" style={{ fontSize: 14 }}>Tugmani bossangiz, adminga so'rov boradi va to'lov kelishiladi.{info.phone ? <> Telefon: <a className="num" href={'tel:' + info.phone.replace(/[^\d+]/g, '')}>{info.phone}</a></> : null}</div>}
+      </>}
+      <RequestBox shopId={shop.id} kinds={shop.parent_id || canPay ? ['device'] : ['device', 'extend']} onSent={loadReqs} />
       <section className="card" style={{ overflow: 'hidden' }}>
         <div className="pad row" style={{ justifyContent: 'space-between', alignItems: 'baseline' }}><h2>Qurilmalar: {list.length} / {shop.device_limit}</h2></div>
         <table className="tbl">
@@ -330,8 +329,9 @@ function PlanSec() {
             ))}
           </tbody>
         </table>
-        <div className="pad muted" style={{ fontSize: 13 }}>Yangi qurilmadan kirilganda, joy bo'lmasa, eski qurilmani o'chirish so'raladi.</div>
+        <div className="pad muted" style={{ fontSize: 13 }}>3 ta qurilma tarifga kiradi. Yangi qurilmadan kirilganda joy bo'lmasa, eski qurilmani o'chirish so'raladi.</div>
       </section>
+      {buy && info && <PayModal plan={buy} info={info} onClose={() => setBuy(null)} onSent={loadReqs} />}
     </>
   )
 }
@@ -353,6 +353,7 @@ function ThemeSec() {
           </button>
         ))}
       </div>
+      <small className="muted">Namunaviy tovar rasmlari: <a href="/tovar/manbalar.html" target="_blank" rel="noreferrer">mualliflar va litsenziyalar</a></small>
     </section>
   )
 }

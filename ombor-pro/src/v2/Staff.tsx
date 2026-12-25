@@ -83,6 +83,8 @@ export function Staff() {
               <div className="st-m num"><small>Chek</small><b>{s.checks}</b></div>
               <div className="st-m num"><small>O'rtacha chek</small><b>{avg ? `${money(avg / 1000)} ming` : '—'}</b></div>
               <div className="st-m num"><small>Mahsulot</small><b>{qty(Math.round(s.items * 10) / 10)}</b></div>
+              <div className="st-m num"><small>Chegirma berdi</small><b>{s.off ? money(s.off) : '—'}</b></div>
+              <div className="st-m num"><small>Qaytarilgan</small><b style={{ color: s.back ? 'var(--red)' : undefined }}>{s.back || '—'}</b></div>
             </div>
           )
         })}

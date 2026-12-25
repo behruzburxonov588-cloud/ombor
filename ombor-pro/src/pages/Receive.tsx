@@ -110,7 +110,7 @@ export function Receive() {
 
   const total = rows.reduce((a, r) => a + r.qty * r.buy, 0)
 
-  async function saveAll() {
+  async function saveAll(tags = false) {
     if (!rows.length) return
     setBusy(true)
     try {
@@ -119,8 +119,15 @@ export function Receive() {
       await api.receive(shop.id, rows, supplierId, supplierId ? parseMoney(paid) : 0)
       toast(`${rows.length} ta qator saqlandi`)
       localStorage.removeItem(draftKey)
+      // Kelgan har bir dona uchun bitta etiketka (kiloliklarga bittadan)
+      const labels: Record<string, number> = {}
+      const fresh = tags ? await api.products(shop.id).catch(() => []) : []
+      for (const r of tags ? rows : []) {
+        const same = fresh.find((p) => p.id === r.product_id) ?? fresh.find((p) => p.name.toLowerCase() === r.name.toLowerCase() && (p.size ?? '') === (r.size ?? '') && (p.color ?? '') === (r.color ?? ''))
+        if (same) labels[same.id] = (labels[same.id] ?? 0) + (r.unit === 'dona' || r.unit === 'juft' ? r.qty : 1)
+      }
       setRows([]); setD(blank); setSup(''); setNewSup(''); setPaid('')
-      nav('/mahsulotlar')
+      if (tags) nav('/mahsulotlar/etiketka', { state: { labels } }); else nav('/mahsulotlar')
     } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
   }
 
@@ -269,7 +276,8 @@ export function Receive() {
             {(sup || newSup) && <span className="muted num"> · qarzga yoziladi: {money(Math.max(0, total - parseMoney(paid)))}</span>}</div>
           <span className="recv-btns">
           {rows.length > 0 && <button className="btn sec" onClick={clearDraft}>Tozalash</button>}
-          <button className="btn ok big" disabled={!rows.length || busy} onClick={saveAll}>{busy ? 'Saqlanmoqda…' : <><Icon name="check" />Omborga saqlash</>}</button>
+          <button className="btn sec big" disabled={!rows.length || busy} onClick={() => saveAll(true)}><Icon name="printer" />Saqlab, etiketka chiqarish</button>
+          <button className="btn ok big" disabled={!rows.length || busy} onClick={() => saveAll()}>{busy ? 'Saqlanmoqda…' : <><Icon name="check" />Omborga saqlash</>}</button>
           </span>
         </div>
         {rows.length > 0 && <div className="muted" style={{ fontSize: 13, padding: '0 20px 14px', background: 'var(--blue-ll)' }}>Qatorlar avtomatik eslab qolinadi. Boshqa sahifaga o'tib qaytsangiz ham yo'qolmaydi. Omborga faqat "Omborga saqlash" bosilganda qo'shiladi.</div>}

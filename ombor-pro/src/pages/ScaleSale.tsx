@@ -10,7 +10,8 @@ import { Checkout } from '../components/Checkout'
 import { SaleHeader } from '../components/SaleTabs'
 import { useToast } from '../components/Toast'
 import { printSale } from '../components/Receipt'
-import { useCart } from '../lib/cart'
+import { autoPrint } from '../lib/printer'
+import { lineSum, useCart } from '../lib/cart'
 import type { Sale as SaleT } from '../lib/types'
 
 export function ScaleSale() {
@@ -35,13 +36,13 @@ export function ScaleSale() {
     if (!ready || !p) return
     setBusy(true)
     try {
-      const total = Math.round(w * p.sell_price)
-      const r = await api.sell(shop.id, [{ product: p, qty: w, price: p.sell_price }], 'cash', null, total)
-      const sale: SaleT = { id: '', number: r.number, pay_method: 'cash', total: r.total, given: total, created_at: new Date().toISOString(), contact_name: null, seller_name: user?.name || null,
+      const total = lineSum({ qty: w, price: p.sell_price })
+      const r = await api.sell(shop.id, [{ product: p, qty: w, price: p.sell_price }], 'cash', null, total, { id: crypto.randomUUID() })
+      const sale: SaleT = { id: r.id, number: r.number, pay_method: 'cash', total: r.total, given: total, created_at: new Date().toISOString(), contact_name: null, seller_name: user?.name || null,
         items: [{ name: p.name, unit: 'kg', qty: w, price: p.sell_price, total }] }
       setLast(sale)
       toast(`Sotildi: ${p.name}, ${qty(w, 'kg')}, ${money(total)} so'm`)
-      if (localStorage.getItem('ombor-print-after-sale') === '1') printSale(sale, shop)
+      if (autoPrint()) void printSale(sale, shop, undefined, true)
       setPid(null); setTick((t) => t + 1); window.dispatchEvent(new Event('ombor-sold'))
       if (!scale.connected) scale.setManual(0)
     } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
@@ -125,7 +126,7 @@ export function ScaleSale() {
               <div className="tiles">
                 {items.map((x, i) => (
                   <button key={x.id} className={'tile' + (x.id === pid ? ' on' : '')} onClick={() => setPid(x.id)} style={{ minHeight: 180 }}>
-                    <Thumb p={x} size={-1} h={56} />
+                    <Thumb p={x} size={-1} h={88} />
                     <span className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'nowrap' }}><span className="nm" style={{ fontSize: 15 }}>{x.name}</span>{i < 9 && <kbd>{i + 1}</kbd>}</span>
                     <span className="pr num">{money(x.sell_price)} / kg</span>
                     <span className="num" style={{ marginTop: 'auto', padding: '6px 8px', borderRadius: 8, background: 'var(--gold-l)', color: '#5C3D00', fontSize: 15, fontWeight: 800 }}>= {money(x.sell_price * w)} so'm</span>

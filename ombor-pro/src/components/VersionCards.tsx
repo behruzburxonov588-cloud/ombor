@@ -1,4 +1,4 @@
-import { VERSIONS, isLive } from '../lib/plan'
+import { VERSIONS } from '../lib/plan'
 import { Icon } from './Icon'
 
 // Versiyalar: admin tanlaydi (onPick), do'kon egasi ko'radi va so'raydi (onRequest)
@@ -17,11 +17,9 @@ export function VersionCards({ current, picked, onPick, onRequest, pending }: {
             <div className="ver-top">
               <span className="ver-n num">{v.n}</span>
               <div style={{ flex: 1, minWidth: 0 }}><b>{v.short}</b><div className="muted" style={{ fontSize: 13 }}>{v.desc}</div></div>
-              {current === v.n ? <span className="tag ok">Hozirgi</span> : !v.ready ? <span className="tag warn">{v.live?.length ? 'Qisman tayyor' : 'Tez kunda'}</span> : null}
+              {current === v.n ? <span className="tag ok">Hozirgi</span> : null}
             </div>
-            <ul>{v.items.map((i) => isLive(v, i)
-              ? <li key={i}><Icon name="check" size={15} />{i}</li>
-              : <li key={i} className="soon"><Icon name="clock" size={15} />{i}<em>tayyorlanmoqda</em></li>)}</ul>
+            <ul>{v.items.map((i) => <li key={i}><Icon name="check" size={15} />{i}</li>)}</ul>
             {onRequest && !have && (
               pending === v.n
                 ? <div className="tag warn" style={{ alignSelf: 'flex-start' }}>So'rov yuborilgan, admin javobini kuting</div>

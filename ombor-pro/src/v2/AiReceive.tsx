@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon'
 import { api, errText } from '../lib/api'
 import { money, parseMoney, UNITS } from '../lib/format'
 import type { AiRecvItem, Contact, Product, ReceiveRow } from '../lib/types'
+import { aiMode } from '../lib/ai'
 import { useShop } from '../session'
 
 // AI ajratgan kirim: foydalanuvchi tekshiradi, tuzatadi va bitta tugma bilan omborga saqlaydi
@@ -13,7 +14,8 @@ const unitOf = (u: string) => { const x = norm(u); const v = UNIT_FIX[x] ?? x; r
 type Row = { name: string; qty: string; unit: string; buy: string; sell: string; pid: string | null; stock: number | null; on: boolean }
 
 export function AiReceive({ data, onDone }: { data: { supplier?: string | null; items: AiRecvItem[] }; onDone: (msg: string) => void }) {
-  const { shop, role } = useShop()
+  const { shop, role, user } = useShop()
+  const newOff = aiMode(shop, role, 'new') === 'off'
   const owner = role === 'owner'
   const [ps, setPs] = useState<Product[] | null>(null)
   const [sups, setSups] = useState<Contact[]>([])
@@ -48,12 +50,14 @@ export function AiReceive({ data, onDone }: { data: { supplier?: string | null; 
   async function save() {
     if (!act.length) return setErr('Hech bir tovar tanlanmagan')
     if (act.some(bad)) return setErr("Sariq joylarni to'ldiring: soni va sotuv narxi kerak")
+    if (newOff && act.some((r) => !r.pid)) return setErr("Yangi tovar ochish sizga o'chirilgan. «yangi» qatorlarni olib tashlang yoki tovarni Mahsulotlarda oching")
     setBusy(true); setErr('')
     try {
       let supplierId: string | null = supMatch?.id ?? null
       if (!supplierId && sup.trim()) supplierId = (await api.saveContact(shop.id, { kind: 'supplier', name: sup.trim(), phone: null })).id
       const out: ReceiveRow[] = act.map((r) => ({ product_id: r.pid, name: r.name.trim(), unit: r.unit, qty: parseFloat(r.qty.replace(',', '.')), buy: parseMoney(r.buy), sell: parseMoney(r.sell) }))
       await api.receive(shop.id, out, supplierId, supplierId && paid === 'paid' ? Math.round(total) : 0)
+      await api.aiLog(shop.id, `Kirim: ${sup.trim() ? sup.trim() + ' · ' : ''}${out.length} tovar`, user.name).catch(() => {})
       onDone(`${out.length} ta tovar omborga qo'shildi` + (owner ? ` · ${money(Math.round(total))} so'm` : '') + (sup.trim() ? ` · ${sup.trim()}${owner && paid === 'debt' ? ' (qarzga)' : ''}` : ''))
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }

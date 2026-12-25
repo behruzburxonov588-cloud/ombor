@@ -6,7 +6,7 @@ import { Picker } from './Picker'
 import { Icon } from './Icon'
 
 const ST: Record<string, [string, string]> = { pending: ['Kutilmoqda', 'warn'], approved: ['Tasdiqlandi', 'ok'], rejected: ['Rad etildi', 'bad'] }
-export const reqText = (r: { kind: string; amount: number }) => r.kind === 'device' ? `+${r.amount} ta qurilma` : r.kind === 'plan' ? `${r.amount}-versiyaga o'tish` : r.kind === 'ai' ? `AI yordamchi · ${r.amount} oy` : `${r.amount} oyga uzaytirish`
+export const reqText = (r: { kind: string; amount: number; plan?: number | null }) => r.kind === 'device' ? `+${r.amount} ta qurilma` : r.kind === 'plan' ? `${r.amount}-versiyaga o'tish` : r.kind === 'ai' ? `AI yordamchi · ${r.amount} oy` : r.kind === 'pay' ? `${r.plan}-versiya to'lovi · ${r.amount} oy` : `${r.amount} oyga uzaytirish`
 
 // Do'kon egasi admin'ga so'rov yuboradi: qo'shimcha qurilma yoki muddat uzaytirish
 export function RequestBox({ shopId, kinds = ['device', 'extend'], onSent }: { shopId: string; kinds?: ('device' | 'extend')[]; onSent?: () => void }) {
@@ -48,7 +48,7 @@ export function RequestBox({ shopId, kinds = ['device', 'extend'], onSent }: { s
       {list.length > 0 && <div className="card" style={{ overflow: 'hidden' }}>
         {list.slice(0, 5).map((r) => (
           <div key={r.id} className="line" style={{ padding: '10px 16px', borderTop: '1px solid var(--line)' }}>
-            <div style={{ flex: 1 }}><b>{reqText(r)}</b><div className="muted num" style={{ fontSize: 13 }}>{dateOf(r.created_at)}</div></div>
+            <div style={{ flex: 1 }}><b>{reqText(r)}</b><div className="muted num" style={{ fontSize: 13 }}>{dateOf(r.created_at)}{r.reason ? ' · ' + r.reason : ''}</div></div>
             <span className={'tag ' + ST[r.status][1]}>{ST[r.status][0]}</span>
           </div>
         ))}
