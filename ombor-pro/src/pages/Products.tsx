@@ -1,3 +1,4 @@
+import { DateField, BAD_DATE } from '../components/DateField'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, errText } from '../lib/api'
@@ -84,15 +85,18 @@ export function Products() {
   return (
     <>
       <ProductsHeader sub={`${items.length} ta mahsulot${low ? `, ${low} tasi kam qolgan` : ''}`} />
-      <div className="toolbar">
+      <div className="toolbar prt">
         <div className="grow search"><Icon name="search" /><input className="fld" placeholder="Nomi yoki shtrix-kod" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" /></div>
-        <button className={'chip' + (onlyLow ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyLow(!onlyLow)} aria-pressed={onlyLow}>Kam qolganlar{low ? ` (${low})` : ''}</button>
-        {kind.expiry && <button className={'chip' + (onlyExp ? ' on' : '') + (expSoon ? ' warn' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyExp(!onlyExp)} aria-pressed={onlyExp}>Muddati yaqin{expSoon ? ` (${expSoon})` : ''}</button>}
+        <button className={'chip only-lg' + (onlyLow ? ' on' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyLow(!onlyLow)} aria-pressed={onlyLow}>Kam qolganlar{low ? ` (${low})` : ''}</button>
+        {kind.expiry && <button className={'chip only-lg' + (onlyExp ? ' on' : '') + (expSoon ? ' warn' : '')} style={{ minHeight: 48 }} onClick={() => setOnlyExp(!onlyExp)} aria-pressed={onlyExp}>Muddati yaqin{expSoon ? ` (${expSoon})` : ''}</button>}
         {owner && <button className="btn sec" style={{ minHeight: 48 }} onClick={() => setEdit(blank)}><Icon name="plus" size={18} />Yangi</button>}
       </div>
-      {usedCats.length > 0 && (
-        <div className="cat-row" role="tablist" aria-label="Kategoriyalar">
+      {items.length > 0 && (
+        <div className={'cat-row' + (usedCats.length ? '' : ' only-sm')} role="tablist" aria-label="Kategoriyalar">
           <button className={'chip' + (!cat ? ' on' : '')} role="tab" aria-selected={!cat} onClick={() => setCat('')}>Hammasi <small className="num">{items.length}</small></button>
+          {/* Telefonda filtrlar shu qatorda turadi, tovarlar yuqoriroq ko'rinsin */}
+          <button className={'chip only-sm' + (onlyLow ? ' on' : '')} onClick={() => setOnlyLow(!onlyLow)} aria-pressed={onlyLow}>Kam qolgan{low ? ` (${low})` : ''}</button>
+          {kind.expiry && <button className={'chip only-sm' + (onlyExp ? ' on' : '') + (expSoon ? ' warn' : '')} onClick={() => setOnlyExp(!onlyExp)} aria-pressed={onlyExp}>Muddati yaqin{expSoon ? ` (${expSoon})` : ''}</button>}
           {usedCats.map((c) => <button key={c.id} role="tab" aria-selected={cat === c.id} className={'chip' + (cat === c.id ? ' on' : '')} onClick={() => setCat(c.id)}>{c.label} <small className="num">{items.filter((p) => p.category === c.id).length}</small></button>)}
         </div>
       )}
@@ -186,6 +190,7 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
     if (badTxt) return toast("Shtrix-kodda faqat raqam va lotin harflari bo'lsin", 'err')
     if (badEan && code !== p.barcode) return toast("13 xonali kod xato: oxirgi raqami to'g'ri kelmayapti", 'err')
     if (usd && !rate) return toast("Avval Sozlamalarda dollar kursini kiriting", 'err')
+    if (kind.expiry && f.exp === BAD_DATE) return toast("Yaroqlilik muddatini to'liq yozing, masalan 31.12.2027", 'err')
     setBusy(true)
     try {
       await api.saveProduct(shop.id, { ...(isNew ? {} : { id: p.id }), name: f.name.trim(), barcode: code || null, wholesale_price: parseMoney(whTxt), supplier_id: supId || null, unit: f.unit, buy_price: somBuy, sell_price: somSell,
@@ -239,7 +244,7 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
                   : <input className={'fld' + (fl.num ? ' num' : '')} value={f.attrs[fl.key] ?? ''} placeholder={fl.ph} aria-label={fl.label} onChange={(e) => setF({ ...f, attrs: { ...f.attrs, [fl.key]: e.target.value } })} />}
               </div>
             ))}
-            {kind.expiry && <label className="lb">Yaroqlilik muddati<input className="fld" type="date" value={f.exp} onChange={(e) => set('exp', e.target.value)} /></label>}
+            {kind.expiry && <label className="lb">Yaroqlilik muddati<DateField label="Yaroqlilik muddati" value={f.exp} onChange={(v) => set('exp', v)} /></label>}
           </div>
         )}
         <div className={'banner' + (profit < 0 ? ' err' : '')} style={profit >= 0 ? { background: 'var(--teal-l)', color: 'var(--teal-d)' } : {}}>Bir {unitFrom(f.unit)} foyda: {profit < 0 ? '−' : ''}{money(Math.abs(profit))} so'm</div>

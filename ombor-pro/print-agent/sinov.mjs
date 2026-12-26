@@ -33,6 +33,8 @@ try {
   ok("http begona sayt rad", (await req('GET', '/status', { origin: 'http://evil.com' })).s === 403)
   const pre = await req('OPTIONS', '/print'); ok('brauzer ruxsati (CORS)', pre.s === 204 && pre.h['access-control-allow-origin'] === site)
   const token = (await req('POST', '/pair', { body: '' })).j.token; ok('ulandi', token?.length > 40)
+  const token2 = (await req('POST', '/pair', { body: '' })).j.token; ok('ikkinchi brauzer birinchisini uzmaydi', token2 !== token && (await req('GET', '/printers', { token })).s === 200 && (await req('GET', '/printers', { token: token2 })).s === 200)
+  ok("noto'g'ri kalit rad", (await req('GET', '/printers', { token: token + 'x' })).s === 401)
   ok("boshqa sayt shu kalit bilan kirolmaydi", (await req('GET', '/printers', { token, origin: 'https://evil.com' })).s === 401)
   const pr = (await req('GET', '/printers', { token })).j.printers; const pdf = pr.find((x) => /pdf/i.test(x.name)); ok("virtual printer ajratildi", pdf?.virtual === true, pr.map((x) => x.name + (x.virtual ? ' (virtual)' : '')).join(', '))
   const J = (id, x) => ({ id, printer: pdf.name, kind: 'etiketka', mode: 'driver', w: 58, h: 30, dpi: 203, gap: 2, pages: [{ png: png(464, 240), n: 1 }], ...x })

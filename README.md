@@ -35,7 +35,7 @@ Supabase kalitlari bo'lmasa, ilova **namuna rejimida** ishlaydi (ma'lumotlar bra
 
 Brauzerning o'zi oynasiz chop eta olmaydi, shuning uchun kassa kompyuteriga kichik dastur o'rnatiladi.
 
-1. Printerni USB bilan ulang, yoqing va Windows drayverini o'rnating.
+1. Printerni USB bilan ulang va yoqing. Drayver shart emas: dastur Xprinter'ga to'g'ridan-to'g'ri yozadi.
 2. Saytda **Menyu › Printerlar** ni oching, **Dasturni yuklab olish** ni bosing, faylni ishga tushiring va **Ha** deng.
 3. Saytga qaytib **Ulash** ni bosing, ekrandagi oynada **Ha** deng.
 4. Chek va etiketka printerini alohida sozlang: printer, qog'oz o'lchami, sinov.
@@ -44,7 +44,7 @@ Ikkala ish uchun bitta printer ham bo'ladi. Dastur faqat shu kompyuter ichida is
 faqat siz ruxsat bergan saytni qabul qiladi, PDF kabi soxta printerlarni ko'rsatmaydi.
 Dastur raqamli imzosiz, shuning uchun Windows birinchi ochilishda ogohlantirishi mumkin.
 
-- Kodi: `ombor-pro/print-agent/OmborPrint.cs`
+- Kodi: `ombor-pro/print-agent/OmborPrint.cs`, drayversiz USB: `Usb.cs`
 - Yig'ish: `ombor-pro\print-agent\build.cmd` (Windows ichidagi kompilyator, qo'shimcha dastur kerak emas)
 - Sinash: `node ombor-pro/print-agent/sinov.mjs`
 

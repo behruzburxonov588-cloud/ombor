@@ -7,7 +7,7 @@ import { useToast } from '../components/Toast'
 import { AGENT_FILE, pairAgent, refreshAgent, useAgent, type AgentPrinter } from '../lib/agent'
 import { LABEL_CSS, LABEL_SIZES, labelHtml, labelPrefs, printLabels, saveLabelPrefs, TEST_LABEL, type LabelPrefs } from '../lib/label'
 import { onPrint, printLog, printReceipt, RECEIPT_CSS, receiptStyle, testReceiptHtml } from '../lib/print'
-import { autoPrint, getProfile, MODES, saveProfile, setAutoPrint, type Paper, type PrintKind, type PrintMode, type Profile } from '../lib/printer'
+import { autoPrint, getProfile, MODES, presetFor, saveProfile, setAutoPrint, type Paper, type PrintKind, type PrintMode, type Profile } from '../lib/printer'
 import { dateOf, timeOf } from '../lib/format'
 import { useShop } from '../session'
 
@@ -17,7 +17,7 @@ export function statusOf(link: string, printers: AgentPrinter[], name: string): 
   if (link === 'off') return ['bad', 'Dastur ishlamayapti']
   if (link !== 'on') return ['warn', 'Sozlash kerak']
   const p = printers.find((x) => x.name === name)
-  if (!p) return ['bad', 'Printer drayveri topilmadi']
+  if (!p) return ['bad', 'Printer ulanmagan']
   if (p.state === 'printing') return ['info', 'Chop etilmoqda']
   if (p.state === 'ready') return ['ok', 'Printer ulangan']
   return ['bad', p.state === 'offline' ? 'Printer ulanmagan' : p.message]
@@ -94,7 +94,7 @@ function AgentCard({ slim }: { slim?: boolean }) {
   )
 }
 
-const STEPS = ['Ulanish', 'Drayver', 'Printer', "Qog'oz", 'Sinov', 'Saqlash']
+const STEPS = ['Ulanish', 'Topish', 'Printer', "Qog'oz", 'Sinov', 'Saqlash']
 function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
   const { shop } = useShop(), a = useAgent(), toast = useToast()
   const [p, setP] = useState<Profile>(() => getProfile(kind))
@@ -108,7 +108,7 @@ function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
   useEffect(() => { const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h) }, [onClose])
   const viaLabel = kind === 'chek' && p.paper === 'etk'
   const ready = step === 0 ? a.link === 'on' : step === 1 ? real.length > 0 : step === 2 ? !!p.printer : true
-  function pick(x: AgentPrinter) { set({ printer: x.name, dpi: x.dpi >= 280 ? 300 : 203 }) }
+  function pick(x: AgentPrinter) { set(presetFor(kind, x)) }
   function test() {
     if (kind === 'chek') void printReceipt(testReceiptHtml(shop.name, p), 'Sinov cheki', { profile: p })
     else void printLabels([{ item: TEST_LABEL, n: 1 }], shop.name, l, p)
@@ -124,10 +124,10 @@ function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
     <AgentCard slim />
   </>
   else if (step === 1) body = <>
-    <h3>Drayver o'rnatilganini tekshiramiz</h3>
+    <h3>Printerni qidiramiz</h3>
     {real.length ? <div className="prn-on"><Icon name="check" size={20} />{real.length} ta printer topildi</div> : <>
-      <div className="banner err"><Icon name="alert" />Xprinter topilmadi. Printer USB orqali ulanganini va drayver o‘rnatilganini tekshiring.</div>
-      <ol className="hw-steps"><li>Printer tagidagi yozuvdan modelini toping, masalan XP-80 yoki XP-365B.</li><li>Drayverni printer bilan kelgan diskdan yoki ishlab chiqaruvchi saytidan shu model bo'yicha o'rnating.</li><li>Windows Sozlamalari › Bluetooth va qurilmalar › Printerlar ro'yxatida ko'ringach, shu yerda ham o'zi chiqadi.</li></ol></>}
+      <div className="banner err"><Icon name="alert" />Xprinter topilmadi. Printer USB orqali ulanganini tekshiring.</div>
+      <ol className="hw-steps"><li>Printer tugmasi yoqilgan va chirog'i yonib turganini tekshiring.</li><li>USB simini chiqarib, kompyuterning boshqa teshigiga ulab ko'ring.</li><li>Topilishi bilan shu yerda o'zi chiqadi. USB printerga drayver shart emas.</li></ol></>}
   </>
   else if (step === 2) body = <>
     <h3>{KIND[kind].t} qaysi biri?</h3>
@@ -135,8 +135,8 @@ function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
       <button key={x.name} role="radio" aria-checked={p.printer === x.name} className={p.printer === x.name ? 'on' : ''} onClick={() => pick(x)}>
         <Icon name="printer" size={22} /><span><b>{x.name}</b><small>{x.driver} · {x.port}</small></span><Status s={statusOf('on', a.printers, x.name)} /></button>))}</div>
     <p className="muted" style={{ margin: 0, fontSize: 14 }}>PDF, XPS va Fax kabi haqiqiy bo'lmagan printerlar bu yerda ko'rsatilmaydi.</p>
-    <div className="lb">Buyruq tili<Picker title="Buyruq tili" value={p.mode} onChange={(v) => set({ mode: v as PrintMode })} options={MODES.filter((m) => m.kinds.includes(kind)).map((m) => ({ value: m.value, label: m.label, hint: m.hint }))} /></div>
-    {p.mode !== 'driver' && <div className="banner"><Icon name="alert" />Faqat printer hujjatida {MODES.find((m) => m.value === p.mode)!.label} yozilgan bo'lsa tanlang. Aks holda qog'ozga belgilar chiqib ketadi.</div>}
+    {dev?.direct ? <div className="prn-on"><Icon name="check" size={20} />Bu printer drayversiz ishlaydi, qolgani o'zi sozlandi</div> : <div className="lb">Buyruq tili<Picker title="Buyruq tili" value={p.mode} onChange={(v) => set({ mode: v as PrintMode })} options={MODES.filter((m) => m.kinds.includes(kind)).map((m) => ({ value: m.value, label: m.label, hint: m.hint }))} /></div>}
+    {!dev?.direct && p.mode !== 'driver' && <div className="banner"><Icon name="alert" />Faqat printer hujjatida {MODES.find((m) => m.value === p.mode)!.label} yozilgan bo'lsa tanlang. Aks holda qog'ozga belgilar chiqib ketadi.</div>}
   </>
   else if (step === 3) body = <div className="prn-paper">
     <div className="prn-form">

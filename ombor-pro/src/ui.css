@@ -239,3 +239,22 @@ h1 { letter-spacing: -.022em; text-wrap: balance } h2 { text-wrap: balance }
 [data-theme="tun"] .chip.on { background: #4F46E5 !important; border-color: #4F46E5 !important; color: #fff !important }
 .overlay, .modal-wrap, .dr-wrap { background: rgba(15,17,24,.5) }
 @media (max-width: 860px) { .nav5 a.mid { gap: 1px !important } .nav5 a.mid .nv-i { height: 35px } .nav5 a.mid .nv-i svg { width: 23px; height: 23px } }
+
+/* ---------- Beshta joy ---------- */
+.dt-f { position: relative; display: block } .dt-f .fld { width: 100%; padding-right: 48px } .dt-f .fld.bad { border-color: var(--red) }
+.dt-f > button { position: absolute; right: 2px; top: 1px; width: 44px; height: 40px; display: grid; place-items: center; border: 0; background: none; color: var(--muted); border-radius: 10px; cursor: pointer } .dt-f > button:hover { color: var(--blue) }
+.dt-f > input[type="date"] { position: absolute; right: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none }
+.dt-f > small { display: block; margin-top: 4px; color: var(--red); font-size: 12.5px; font-weight: 500 }
+@media (min-width: 861px) { .stats:has(> :nth-child(5):last-child) .s2-sub { white-space: normal; line-height: 1.3 } }
+@media (max-width: 860px) {
+  .nav5:has(a.mid.active) .nav-ind { opacity: 0 }
+  .toolbar.prt { grid-template-columns: minmax(0, 1fr) auto !important }
+  .toolbar.prt > .grow { grid-column: auto !important } .toolbar.prt:not(:has(> .btn)) > .grow { grid-column: 1 / -1 !important }
+  .toolbar.prt > .btn { grid-column: auto !important; width: auto; padding: 0 14px }
+  .page > .ph-find { order: 1 }
+  .dbt-h { gap: 12px } .dbt-h > div:first-child { flex: 1 1 0; min-width: 0 } .dbt-h .sub { display: none }
+  .dbt-h .head-acts { display: contents } .dbt-h .head-acts > .btn { flex: 0 0 auto !important; min-height: 44px } .dbt-h .head-acts > .tabs { order: 1; flex: 1 1 100% }
+  .dbt-stats { display: flex !important; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 0 14px 2px } .dbt-stats::-webkit-scrollbar { display: none }
+  .dbt-stats > .stat2 { flex: 0 0 auto; min-width: 124px } .dbt-stats .s2-sub { display: none !important }
+  .dbt-stats > .stat2.red:not(:first-child) { order: -1 } .dbt-stats > .stat2:first-child { order: -2 }
+}

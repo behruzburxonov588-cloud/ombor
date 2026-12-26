@@ -15,8 +15,8 @@ export interface Profile {
 }
 export const MODES: { value: PrintMode; label: string; hint: string; kinds: PrintKind[] }[] = [
   { value: 'driver', label: 'Windows drayveri', hint: "Tavsiya etiladi: o'rnatilgan har qanday printer bilan", kinds: ['chek', 'etiketka'] },
-  { value: 'escpos', label: 'ESC/POS', hint: "Chek printerlarining o'z tili", kinds: ['chek'] },
-  { value: 'tspl', label: 'TSPL', hint: "Xprinter etiketka printerlarining o'z tili", kinds: ['etiketka'] },
+  { value: 'escpos', label: 'ESC/POS', hint: "Chek printerlarining o'z tili", kinds: ['chek', 'etiketka'] },
+  { value: 'tspl', label: 'TSPL', hint: "Xprinter etiketka printerlarining o'z tili", kinds: ['etiketka', 'chek'] },
   { value: 'zpl', label: 'ZPL', hint: 'Zebra va unga mos printerlar', kinds: ['etiketka'] },
 ]
 const BASE: Profile = { printer: '', mode: 'driver', dpi: 203, density: 3, paper: 80, font: 100, margin: 1, cut: false, gap: 2, dx: 0, dy: 0 }
@@ -30,6 +30,23 @@ export function getProfile(k: PrintKind): Profile {
 const subs = new Set<() => void>()
 export const onProfile = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
 export function saveProfile(k: PrintKind, p: Profile) { localStorage.setItem(key(k), JSON.stringify(p)); subs.forEach((f) => f()) }
+
+/** Drayversiz printer o'z tilini o'zi aytadi, shunga qarab sozlaymiz */
+export function presetFor(k: PrintKind, x: { name: string; lang?: string; direct?: boolean; dpi: number }): Partial<Profile> {
+  const dpi = x.dpi >= 280 ? 300 : 203
+  if (!x.direct) return { printer: x.name, dpi, mode: 'driver' }
+  const mode = (x.lang || (k === 'chek' ? 'escpos' : 'tspl')) as PrintMode
+  return { printer: x.name, dpi, mode, ...(k === 'chek' && mode === 'escpos' ? { paper: /58/.test(x.name) ? 58 as const : 80 as const, cut: true } : {}) }
+}
+/** Hali hech narsa tanlanmagan bo'lsa va mos printer bitta bo'lsa, o'zi sozlanadi.
+ *  Printer qotib turganda nomsiz ("Printer (USB)") tanlangan bo'lsa, tuzalgach haqiqiy nomiga o'tadi. */
+export function autoSetup(list: { name: string; lang?: string; direct?: boolean; dpi: number }[]) {
+  for (const [k, lang] of [['chek', 'escpos'], ['etiketka', 'tspl']] as const) {
+    const fit = list.filter((x) => x.direct && x.lang === lang)
+    const now = getProfile(k).printer, lost = /^Printer \(USB/.test(now) && !list.some((x) => x.name === now)
+    if (fit.length === 1 && (!configured(k) || lost)) saveProfile(k, { ...getProfile(k), ...presetFor(k, fit[0]) })
+  }
+}
 
 /** Chek qaysi printerdan chiqadi: etiketka qog'ozi tanlansa, etiketka printeridan */
 export const printerFor = (k: PrintKind, p = getProfile(k)): PrintKind => (k === 'chek' && p.paper === 'etk' ? 'etiketka' : k)

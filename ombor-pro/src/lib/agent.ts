@@ -1,12 +1,14 @@
 // Kompyuterdagi "Ombor Pro Print" dasturi bilan aloqa. Dastur faqat shu kompyuterning o'zida (127.0.0.1) eshitadi.
 import { useSyncExternalStore } from 'react'
-import type { PrintMode } from './printer'
+import { autoSetup, type PrintMode } from './printer'
 
 const BASE = 'http://127.0.0.1:17801'
 const TOKEN = 'ombor-print-token'
 export const AGENT_FILE = '/dastur/OmborProPrint.exe'
 
-export interface AgentPrinter { name: string; driver: string; port: string; virtual: boolean; isDefault: boolean; ready: boolean; state: 'ready' | 'printing' | 'offline' | 'error'; message: string; dpi: number; jobs: number }
+export interface AgentPrinter { name: string; driver: string; port: string; virtual: boolean; isDefault: boolean; ready: boolean; state: 'ready' | 'printing' | 'offline' | 'error'; message: string; dpi: number; jobs: number
+  /** USB orqali drayversiz ishlaydi; lang: printer o'zi aytgan til */
+  direct?: boolean; lang?: '' | 'escpos' | 'tspl' | 'zpl' }
 export interface AgentState { link: 'unknown' | 'off' | 'unpaired' | 'on'; version: string; paused: boolean; printers: AgentPrinter[]; test: boolean }
 let state: AgentState = { link: 'unknown', version: '', paused: false, printers: [], test: false }
 const subs = new Set<() => void>()
@@ -34,6 +36,7 @@ export async function refreshAgent(): Promise<AgentState> {
     if (s.app !== 'ombor-print') throw new NoAgent()
     if (!s.paired) { set({ link: 'unpaired', version: s.version, printers: [] }); return state }
     const p = await call<{ printers: AgentPrinter[]; test: boolean }>('GET', '/printers')
+    autoSetup(p.printers)
     set({ link: 'on', version: s.version, paused: s.paused, printers: p.printers, test: p.test })
   } catch { set({ link: 'off', printers: [] }) }
   return state

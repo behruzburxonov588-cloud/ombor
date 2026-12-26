@@ -24,19 +24,20 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Ombor Pro chop etish")]
 [assembly: AssemblyProduct("Ombor Pro Print Agent")]
-[assembly: AssemblyVersion("1.0.0.0")]
-[assembly: AssemblyFileVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.2.4.0")]
+[assembly: AssemblyFileVersion("1.2.4.0")]
 
 namespace OmborPrint
 {
     static class App
     {
-        public const string Version = "1.0.0";
+        public const string Version = "1.2.4";
         public static int Port = 17801;
         public static string Dir;
         public static string TestDir; // faqat sinov: virtual printerga faylga chiqaradi
         public static volatile bool Paused;
         static Mutex mutex;
+        public static readonly EventWaitHandle Quit = new EventWaitHandle(false, EventResetMode.ManualReset, "OmborProPrintQuit");
 
         [STAThread]
         static void Main(string[] args)
@@ -57,11 +58,19 @@ namespace OmborPrint
             {
                 // Yangi versiya o'rnatilayotganda eskisi yopilishini kutamiz
                 bool got = false;
-                try { got = mutex.WaitOne(Array.IndexOf(args, "--installed") >= 0 ? 6000 : 0); } catch (AbandonedMutexException) { got = true; }
+                if (TestDir == null && !Setup.AtHome)
+                {
+                    if (!Setup.AskUpdate()) return;
+                    Quit.Set(); // eski nusxa o'zi yopiladi
+                    try { got = mutex.WaitOne(10000); } catch (AbandonedMutexException) { got = true; }
+                    if (got) { mutex.ReleaseMutex(); Setup.Install(); return; }
+                }
+                else try { got = mutex.WaitOne(Array.IndexOf(args, "--installed") >= 0 ? 6000 : 0); } catch (AbandonedMutexException) { got = true; }
                 if (!got) { MessageBox.Show("Dastur allaqachon ishlab turibdi. Soat yonidagi printer belgisini bosing.", "Ombor Pro chop etish"); return; }
             }
             if (TestDir == null && Setup.OfferInstall()) { mutex.ReleaseMutex(); return; }
 
+            Quit.Reset();
             Config.Load();
             Jobs.Start();
             try { Server.Start(); }
@@ -103,17 +112,29 @@ namespace OmborPrint
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
         static string Home { get { return Path.Combine(App.Dir, "OmborProPrint.exe"); } }
 
+        public static bool AtHome { get { return string.Equals(Application.ExecutablePath, Home, StringComparison.OrdinalIgnoreCase); } }
+        public static bool AskUpdate()
+        {
+            return MessageBox.Show("Ombor Pro chop etish dasturi yangilansinmi? Versiya " + App.Version + "\n\nSozlamalar va ruxsatlar joyida qoladi.", "Ombor Pro chop etish", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+        }
         public static bool OfferInstall()
         {
-            string me = Application.ExecutablePath;
-            if (string.Equals(me, Home, StringComparison.OrdinalIgnoreCase)) return false;
+            if (AtHome) return false;
             DialogResult r = MessageBox.Show("Ombor Pro chop etish dasturi shu kompyuterga o'rnatilsinmi?\n\nHa: o'rnatiladi va Windows bilan birga o'zi yoqiladi.\nYo'q: faqat hozir ishlaydi.",
                 "Ombor Pro chop etish", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question);
             if (r == DialogResult.Cancel) return true;
             if (r == DialogResult.No) return false;
+            return Install();
+        }
+        public static bool Install()
+        {
             try
             {
-                File.Copy(me, Home, true);
+                for (int i = 0; ; i++)
+                {
+                    try { File.Copy(Application.ExecutablePath, Home, true); break; }
+                    catch (IOException) { if (i >= 20) throw; Thread.Sleep(250); } // eskisi yopilib ulgursin
+                }
                 SetAuto(true);
                 Process.Start(Home, "--installed");
                 return true;
@@ -142,7 +163,7 @@ namespace OmborPrint
     static class Config
     {
         static readonly object L = new object();
-        static Dictionary<string, string> sites = new Dictionary<string, string>(); // sayt -> kalitning SHA-256 izi
+        static Dictionary<string, string> sites = new Dictionary<string, string>(); // sayt -> kalitlarning SHA-256 izi, bo'sh joy bilan (har brauzerning o'z kaliti, oxirgi 5 tasi)
         static string FileName { get { return Path.Combine(App.Dir, "saytlar.json"); } }
 
         public static void Load()
@@ -158,17 +179,26 @@ namespace OmborPrint
             byte[] b = new byte[32];
             using (RandomNumberGenerator r = RandomNumberGenerator.Create()) r.GetBytes(b);
             string token = Convert.ToBase64String(b).Replace('+', '-').Replace('/', '_').TrimEnd('=');
-            lock (L) { sites[origin] = Hash(token); Save(); }
+            lock (L)
+            {
+                string old; List<string> keys = new List<string>(sites.TryGetValue(origin, out old) ? old.Split(' ') : new string[0]);
+                keys.Add(Hash(token)); if (keys.Count > 5) keys.RemoveRange(0, keys.Count - 5);
+                sites[origin] = string.Join(" ", keys.ToArray()); Save();
+            }
             return token;
         }
         public static bool Check(string origin, string token)
         {
-            string want;
-            lock (L) if (origin == null || !sites.TryGetValue(origin, out want)) return false;
-            string got = Hash(token ?? "");
-            int d = want.Length ^ got.Length;
-            for (int i = 0; i < want.Length && i < got.Length; i++) d |= want[i] ^ got[i];
-            return d == 0;
+            string all;
+            lock (L) if (origin == null || !sites.TryGetValue(origin, out all)) return false;
+            string got = Hash(token ?? ""); bool ok = false;
+            foreach (string want in all.Split(' '))
+            {
+                int d = want.Length ^ got.Length;
+                for (int i = 0; i < want.Length && i < got.Length; i++) d |= want[i] ^ got[i];
+                if (d == 0) ok = true;
+            }
+            return ok;
         }
         public static string[] Sites() { lock (L) { string[] a = new string[sites.Count]; sites.Keys.CopyTo(a, 0); return a; } }
         public static void Clear() { lock (L) { sites.Clear(); Save(); } }
@@ -201,7 +231,19 @@ namespace OmborPrint
         [DllImport("winspool.drv", SetLastError = true)] static extern bool EndPagePrinter(IntPtr h);
         [DllImport("winspool.drv", SetLastError = true)] static extern bool WritePrinter(IntPtr h, byte[] b, int n, out int w);
 
-        public class Info { public string name, driver, port, state, message; public bool isVirtual, isDefault, ready; public int dpi, jobs; }
+        public class Info { public string name, driver, port, state, message; public bool isVirtual, isDefault, ready; public int dpi, jobs; public string lang = ""; public Usb.Dev usb; }
+
+        // Drayveri yo'q USB printerlar ham ro'yxatda turadi
+        static void AddUsb(List<Info> res)
+        {
+            foreach (Usb.Dev d in Usb.List())
+            {
+                bool busy; string bad = Usb.Trouble(d, out busy);
+                Info x = new Info(); x.name = d.name; x.driver = "Drayversiz"; x.port = "USB"; x.usb = d; x.lang = d.lang; x.dpi = 203;
+                x.ready = bad == null; x.state = bad != null ? "error" : busy ? "printing" : "ready"; x.message = bad ?? (busy ? "Chop etilmoqda" : "Printer ulangan");
+                res.Add(x);
+            }
+        }
 
         static bool Virtual(string name, string driver, string port)
         {
@@ -213,6 +255,7 @@ namespace OmborPrint
         public static List<Info> List(bool withDpi)
         {
             List<Info> res = new List<Info>();
+            try { AddUsb(res); } catch (Exception e) { Log.Write("USB tekshirilmadi: " + e.Message); }
             uint need, n;
             EnumPrinters(2 | 4, null, 2, IntPtr.Zero, 0, out need, out n);
             if (need == 0) return res;
@@ -265,6 +308,8 @@ namespace OmborPrint
         public static void Raw(string printer, string title, byte[] data)
         {
             if (App.TestDir != null) { File.WriteAllBytes(Path.Combine(App.TestDir, "xom-" + DateTime.Now.Ticks + ".bin"), data); return; }
+            Usb.Dev u = Usb.Find(printer);
+            if (u != null) { Usb.Send(u, data); return; }
             IntPtr h;
             if (!OpenPrinter(printer, out h, IntPtr.Zero)) throw new PrintError("Printer bilan aloqa o'rnatilmadi");
             try
@@ -353,9 +398,11 @@ namespace OmborPrint
                 try
                 {
                     Printers.Info p = Printers.Find(j.printer);
-                    if (p == null) throw new PrintError("Printer topilmadi. Sozlamalardan qayta tanlang.");
+                    if (p == null) throw new PrintError("Printer topilmadi. Yoqilgani va USB simi ulanganini tekshiring.");
                     if (p.isVirtual && App.TestDir == null) throw new PrintError("Bu haqiqiy printer emas. Xprinter'ni tanlang.");
                     if (!p.ready) throw new PrintError(p.message);
+                    // Drayversiz printer faqat o'z tilini tushunadi
+                    if (p.usb != null && (j.mode == "driver" || p.lang != "")) j.mode = p.lang != "" ? p.lang : j.kind == "chek" ? "escpos" : "tspl";
                     Print.Run(j);
                     lock (L) j.state = "sent";
                     Log.Write(j.kind + " yuborildi: " + j.printer);
@@ -460,13 +507,23 @@ namespace OmborPrint
         static void Put(Stream s, string t) { byte[] b = Encoding.ASCII.GetBytes(t); s.Write(b, 0, b.Length); }
         static string N(double v) { return v.ToString("0.##", CultureInfo.InvariantCulture); }
 
+        /// Rasm baytlari printerga darhol bajariladigan buyruq bo'lib ko'rinmasin (DLE EOT/ENQ/DC4, ESC !, ~!): bitta nuqta o'zgaradi, ko'zga ko'rinmaydi
+        static void Guard(byte[] b)
+        {
+            for (int i = 0; i + 1 < b.Length; i++)
+            {
+                byte n = b[i + 1];
+                if (b[i] == 0x10 && (n == 4 || n == 5 || n == 0x14)) b[i] = 0x18;
+                else if (n == 0x21 && (b[i] == 0x1B || b[i] == 0x7E)) b[i] ^= 4;
+            }
+        }
         static byte[] EscPos(Job j)
         {
             MemoryStream m = new MemoryStream();
             foreach (Page p in j.pages) for (int c = 0; c < p.n; c++)
             {
                 m.Write(new byte[] { 0x1B, 0x40 }, 0, 2);
-                int rb; byte[] bits = Bits(p.img, Dots(j.dx, j.dpi), Dots(j.dy, j.dpi), out rb);
+                int rb; byte[] bits = Bits(p.img, Dots(j.dx, j.dpi), Dots(j.dy, j.dpi), out rb); Guard(bits);
                 for (int y = 0; y < p.img.Height; y += 128)
                 {
                     int h = Math.Min(128, p.img.Height - y);
@@ -481,11 +538,12 @@ namespace OmborPrint
         static byte[] Tspl(Job j)
         {
             MemoryStream m = new MemoryStream();
-            Put(m, "SIZE " + N(j.w) + " mm," + N(j.h) + " mm\r\nGAP " + N(j.gap) + " mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\n" + (j.density > 0 ? "DENSITY " + j.density + "\r\n" : ""));
+            Put(m, "SIZE " + N(j.w) + " mm," + N(j.h) + " mm\r\nGAP " + N(j.kind == "chek" ? 0 : j.gap) + " mm,0 mm\r\nDIRECTION 1\r\nREFERENCE 0,0\r\n" + (j.density > 0 ? "DENSITY " + j.density + "\r\n" : ""));
             foreach (Page p in j.pages)
             {
                 int rb; byte[] bits = Bits(p.img, Dots(j.dx, j.dpi), Dots(j.dy, j.dpi), out rb);
                 for (int i = 0; i < bits.Length; i++) bits[i] = (byte)~bits[i]; // TSPL'da 0 = qora
+                Guard(bits);
                 Put(m, "CLS\r\nBITMAP 0,0," + rb + "," + p.img.Height + ",0,");
                 m.Write(bits, 0, bits.Length);
                 Put(m, "\r\nPRINT 1," + p.n + "\r\n");
@@ -575,7 +633,7 @@ namespace OmborPrint
             if (path == "/printers" && first[0] == "GET")
             {
                 ArrayList a = new ArrayList();
-                foreach (Printers.Info p in Printers.List(true)) a.Add(D("name", p.name, "driver", p.driver, "port", p.port, "virtual", p.isVirtual, "isDefault", p.isDefault, "ready", p.ready, "state", p.state, "message", p.message, "dpi", p.dpi, "jobs", p.jobs));
+                foreach (Printers.Info p in Printers.List(true)) a.Add(D("name", p.name, "driver", p.driver, "port", p.port, "virtual", p.isVirtual, "isDefault", p.isDefault, "ready", p.ready, "state", p.state, "message", p.message, "dpi", p.dpi, "jobs", p.jobs, "direct", p.usb != null, "lang", p.lang));
                 Send(s, 200, origin, D("printers", a, "test", App.TestDir != null)); return;
             }
             if (path == "/job" && first[0] == "GET")
@@ -707,6 +765,7 @@ namespace OmborPrint
             icon = new NotifyIcon(); icon.Icon = Draw(); icon.Text = "Ombor Pro chop etish"; icon.ContextMenuStrip = m; icon.Visible = true;
             icon.DoubleClick += delegate { Show(); };
             if (showNow) Show();
+            if (App.TestDir == null) ThreadPool.RegisterWaitForSingleObject(App.Quit, delegate { try { ui.BeginInvoke((MethodInvoker)delegate { icon.Visible = false; ExitThread(); }); } catch (InvalidOperationException) { } }, null, -1, true);
         }
         void Show() { if (form == null || form.IsDisposed) form = new StatusForm(); form.Show(); form.Activate(); }
         public static void Tell(string t, string s)
@@ -765,7 +824,7 @@ namespace OmborPrint
                 real++;
                 ListViewItem i = new ListViewItem(new[] { p.name, p.message, p.port }); i.ForeColor = p.ready ? Color.FromArgb(22, 130, 60) : Color.Firebrick; list.Items.Add(i);
             }
-            head.Text = real > 0 ? "Dastur ishlayapti. " + real + " ta printer topildi." : "Dastur ishlayapti, lekin Xprinter topilmadi.\nPrinter USB orqali ulanganini va drayver o'rnatilganini tekshiring.";
+            head.Text = real > 0 ? "Dastur ishlayapti. " + real + " ta printer topildi." : "Dastur ishlayapti, lekin printer topilmadi.\nPrinter yoqilganini va USB simi ulanganini tekshiring.";
             head.ForeColor = real > 0 ? Color.FromArgb(17, 24, 39) : Color.Firebrick;
             string[] s = Config.Sites();
             foot.Text = "Ruxsat berilgan saytlar: " + (s.Length == 0 ? "hali yo'q" : string.Join(", ", s)) + "\nBu oynani yopsangiz ham dastur soat yonida ishlab turadi. Versiya " + App.Version;

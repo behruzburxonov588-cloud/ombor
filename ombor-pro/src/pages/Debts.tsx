@@ -56,7 +56,7 @@ export function Debts() {
 
   return (
     <>
-      <div className="head">
+      <div className="head dbt-h">
         <div><h1>Qarzlar</h1><div className="sub">{cust ? 'Kim qancha qarz va qachon qaytaradi' : "Yetkazib beruvchilarga qancha to'lashimiz kerak"}</div></div>
         <div className="head-acts">
           <nav className="tabs"><button className={cust ? 'on' : ''} onClick={() => setKind('customer')}>Mijozlar</button><button className={!cust ? 'on' : ''} onClick={() => setKind('supplier')}>Yetkazib beruvchilar</button></nav>

@@ -143,7 +143,7 @@ async function submit(kind: PrintKind, s: Sheet, o: Opts): Promise<boolean> {
     if (a.link === 'unpaired') return fail('setup', 'Printer dasturi bilan ulanish kerak')
     if (a.link !== 'on') { write('error', "Printer bilan aloqa o'rnatilmadi"); return fail('error', "Printer bilan aloqa o'rnatilmadi. Ombor Pro Print dasturi ishlab turganini tekshiring.") }
     const dev = a.printers.find((x) => x.name === p.printer)
-    if (!dev) { write('error', 'Printer drayveri topilmadi'); return fail('error', 'Printer drayveri topilmadi') }
+    if (!dev) { write('error', 'Printer topilmadi'); return fail('error', 'Printer topilmadi. Yoqilganini va USB simi ulanganini tekshiring.') }
     if (dev.virtual && !a.test) return fail('setup', 'Bu haqiqiy printer emas. Xprinterni tanlang.')
     if (a.paused) { write('error', "Chop etish to'xtatib qo'yilgan"); return fail('error', "Ombor Pro Print dasturida chop etish to'xtatib qo'yilgan. Soat yonidagi belgisidan davom ettiring.") }
     if (dev.state === 'offline' || dev.state === 'error') { write('error', dev.message); return fail('error', dev.message) }

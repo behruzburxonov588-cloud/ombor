@@ -1,3 +1,4 @@
+import { DateField, BAD_DATE } from '../components/DateField'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api, errText } from '../lib/api'
@@ -74,6 +75,7 @@ export function Receive() {
   function add(e?: React.FormEvent) {
     e?.preventDefault()
     if (!d.name.trim()) return toast('Nomini yozing yoki skanerlang', 'err')
+    if (kind.expiry && d.exp === BAD_DATE) return toast("Yaroqlilik muddatini to'liq yozing, masalan 31.12.2027", 'err')
     const color = d.var.trim() || undefined
     const attrs = Object.fromEntries(Object.entries(d.attrs).map(([k, v]) => [k, String(v).trim()]).filter(([k, v]) => v && info.fields.some((f) => f.key === k && fieldOn(f, d.attrs))))
     const usd = d.cur === 'USD'
@@ -241,7 +243,7 @@ export function Receive() {
                   : <input className={'fld' + (f.num ? ' num' : '')} inputMode={f.num ? 'decimal' : undefined} value={d.attrs[f.key] ?? ''} placeholder={f.ph} onChange={(e) => setD({ ...d, attrs: { ...d.attrs, [f.key]: e.target.value } })} />}
               </label>
             ))}
-            {kind.expiry && <label className="lb">Yaroqlilik muddati<input className="fld" type="date" value={d.exp} onChange={(e) => setD({ ...d, exp: e.target.value })} /></label>}
+            {kind.expiry && <label className="lb">Yaroqlilik muddati<DateField label="Yaroqlilik muddati" value={d.exp} onChange={(v) => setD({ ...d, exp: v })} /></label>}
           </div>
         )}
         <button className="btn big wide only-sm"><Icon name="plus" size={18} />Qo'shish</button>
