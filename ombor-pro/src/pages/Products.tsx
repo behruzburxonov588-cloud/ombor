@@ -127,7 +127,7 @@ export function Products() {
                     <td className="c-main">
                       <button onClick={() => setEdit(p)} title={owner ? 'Tahrirlash va tarix' : 'Tarixni ko\'rish'} style={{ display: 'flex', alignItems: 'center', gap: 12, border: 0, background: 'none', padding: 0, textAlign: 'left', cursor: 'pointer' }}>
                         <Thumb p={p} size={44} />
-                        <span><b style={{ display: 'block', fontSize: 15 }}>{p.name}</b><span className="muted" style={{ fontSize: 13 }}>{describe(kind, p) || (p.is_weighed && kind.scale ? 'Tarozida sotiladi' : '')}</span>
+                        <span><b style={{ display: 'block', fontSize: 15 }}>{p.name}</b><span className="muted" style={{ fontSize: 13 }}>{describe(kind, p) || (p.is_weighed && kind.scale ? 'Kilolab sotiladi' : '')}</span>
                           {p.expires_on && <span className={'exp ' + expiryState(p.expires_on)!.tone}>{expiryText(p.expires_on)}</span>}</span>
                       </button>
                     </td>

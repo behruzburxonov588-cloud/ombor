@@ -11,8 +11,9 @@ export function useScanner(onScan: (code: string) => void, enabled = true) {
       const t = e.target as HTMLElement
       const inField = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT') && !t.dataset.scan
       if (inField) return
-      const now = performance.now()
-      if (now - last > 80) buf = ''
+      // Tugma bosilgan vaqt olinadi, kod ishlagan vaqt emas: kompyuter band bo'lib kechiksa ham kodning boshi yo'qolmaydi
+      const now = e.timeStamp
+      if (now - last > 100) buf = ''
       last = now
       if (e.key === 'Enter') {
         if (buf.length >= 4) { e.preventDefault(); const c = buf; buf = ''; cb.current(c) }

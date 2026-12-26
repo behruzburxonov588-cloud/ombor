@@ -6,6 +6,7 @@ import { useShop } from '../session'
 import { SaleHeader } from '../components/SaleTabs'
 import { printSale, ReceiptView, receiptHtml } from '../components/Receipt'
 import { Stat } from '../components/Stat'
+import { DatePick } from '../components/DateField'
 import { Icon } from '../components/Icon'
 import { useToast } from '../components/Toast'
 import { paysOf } from '../lib/pay'
@@ -39,7 +40,7 @@ export function Receipts() {
       <div className="toolbar">
         <button className={'chip' + (day === dayStr(0) ? ' on' : '')} onClick={() => setDay(dayStr(0))}>Bugun</button>
         <button className={'chip' + (day === dayStr(1) ? ' on' : '')} onClick={() => setDay(dayStr(1))}>Kecha</button>
-        <input type="date" className="fld" style={{ width: 190, minHeight: 44 }} value={day} max={dayStr(0)} onChange={(e) => e.target.value && setDay(e.target.value)} aria-label="Boshqa sana" />
+        <span className="rc-day"><DatePick label="Boshqa sana" max={dayStr(0)} value={day} onChange={setDay} /></span>
       </div>
       <div className="stats">
         <Stat icon="chart" label="Jami savdo" value={money(sum)} sub={`${ok.length} ta chek`} />

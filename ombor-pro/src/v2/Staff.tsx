@@ -63,7 +63,8 @@ export function Staff() {
   return (
     <>
       <div className="head">
-        <div><h1>Xodimlar</h1><div className="muted" style={{ marginTop: 4 }}>Kim qancha sotdi va qaysi soatda xaridor ko'p</div></div>
+        <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
+        <div><h1>Xodimlar natijasi</h1><div className="muted" style={{ marginTop: 4 }}>Kim qancha sotdi va qaysi soatda xaridor ko'p</div></div>
         <ProfitTabs on="xodim" />
         <nav className="tabs sp" aria-label="Davr">{PERIODS.map(([k, l]) => <button key={k} className={per === k ? 'on' : ''} onClick={() => setPer(k)}>{l}</button>)}</nav>
       </div>

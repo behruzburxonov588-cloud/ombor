@@ -5,6 +5,7 @@ import type { AdminCode, AdminShop, Device, Member, ShopRequest } from '../lib/t
 import { dateOf, formatPhone, money, shopTypeName } from '../lib/format'
 import { planOf, versionOf, aiDaysLeft, AI_PRICE } from '../lib/plan'
 import { VersionCards } from '../components/VersionCards'
+import { DatePick } from '../components/DateField'
 import { Icon } from '../components/Icon'
 import { reqText } from '../components/RequestBox'
 import { useToast } from '../components/Toast'
@@ -229,7 +230,7 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
               <span className="muted num" style={{ fontSize: 13 }}>{limit > 3 ? `+${limit - 3} pullik (${2 * (limit - 3)}$/oy)` : 'tarifda'}</span>
             </span>
           </label>
-          <label className="lb">Qachongacha faol <span className="muted num" style={{ fontWeight: 500 }}>({dateOf(until)})</span><input type="date" className="fld" value={until} onChange={(e) => e.target.value && setUntil(e.target.value)} /></label>
+          <div className="lb">Qachongacha faol<DatePick label="Qachongacha faol" value={until} onChange={setUntil} /></div>
         </div>
         <div className="row">{[1, 3, 6, 12].map((n) => <button key={n} className="chip" onClick={() => addMonths(n)}>+{n} oy</button>)}</div>
         <label className="lb">Izoh (faqat siz ko'rasiz)<input className="fld" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Masalan: oyiga 150 000 to'laydi" /></label>

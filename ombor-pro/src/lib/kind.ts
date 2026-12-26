@@ -290,7 +290,7 @@ export const expiryText = (d: string | null | undefined) => {
   const [y, m, dd] = d!.split('-'); return `${dd}.${m}.${y} gacha`
 }
 
-// Tarozini har bir do'kon o'zi yoqib/o'chirib qo'yishi mumkin (Sozlamalar → Uskunalar)
+// Tarozi odatda o'chiq. Tarozisi bor do'kon o'zi yoqadi (Sozlamalar → Uskunalar)
 const scaleKey = (shopId: string) => 'ombor-scale-' + shopId
 const subs = new Set<() => void>()
 export function setScaleOn(shopId: string, on: boolean) { localStorage.setItem(scaleKey(shopId), on ? '1' : '0'); subs.forEach((f) => f()) }
@@ -304,7 +304,7 @@ export function useKind(): Kind {
   let k = cache.get(key)
   if (!k) {
     const b = kindOf(shop.shop_type)
-    const scale = ov ?? b.scale
+    const scale = ov ?? false
     // Tarozi o'chirilgan bo'lsa, "kg" birligi ham taklif qilinmaydi (oziq-ovqatda saqlanadi)
     const units = scale ? (b.units.includes('kg') ? b.units : [...b.units, 'kg']) : b.units
     // Do'kon o'zi qo'shgan yoki nomini o'zgartirgan kategoriyalar

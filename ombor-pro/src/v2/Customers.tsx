@@ -55,6 +55,7 @@ export function Customers() {
   return (
     <>
       <div className="head">
+        <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
         <div><h1>Mijozlar</h1><div className="sub">Kim qancha xarid qilgan va kimda qarz bor</div></div>
         <div className="head-acts"><button className="btn ok" onClick={() => setForm('new')}><Icon name="plus" size={18} />Yangi mijoz</button></div>
       </div>

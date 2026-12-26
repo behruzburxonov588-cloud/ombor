@@ -19,7 +19,6 @@ export function Onboarding() {
     setBusy(true)
     try {
       await api.createShop(name.trim(), type, code.trim(), user!.name, user!.phone)
-      if (type === 'oziq') localStorage.setItem('ombor-start-scale', '1')
       await reload()
     } catch (e) { setErr(errText(e)) } finally { setBusy(false) }
   }
@@ -38,7 +37,7 @@ export function Onboarding() {
         </div>
         <div>
           <div style={{ fontSize: 17, fontWeight: 700, marginBottom: 4 }}>Qanday do'koningiz bor?</div>
-          <div className="muted" style={{ fontSize: 14, marginBottom: 12 }}>Dastur tanlangan turga moslashadi: kiyimda o'lchamlar, oziq-ovqatda tarozi, matoda metr. Keyin Sozlamalarda o'zgartirsa ham bo'ladi.</div>
+          <div className="muted" style={{ fontSize: 14, marginBottom: 12 }}>Dastur tanlangan turga moslashadi: kiyimda o'lchamlar, oziq-ovqatda kilolab sotish, matoda metr. Keyin Sozlamalarda o'zgartirsa ham bo'ladi.</div>
           <div className="types">
             {SHOP_TYPES.map((t) => (
               <button type="button" key={t.id} className={'type' + (type === t.id ? ' on' : '')} onClick={() => setType(t.id)} aria-pressed={type === t.id}>

@@ -25,8 +25,8 @@ export function Receive() {
   const { shop } = useShop()
   const toast = useToast()
   const nav = useNavigate()
-  const scale = useScale()
   const kind = useKind()
+  const scale = useScale(kind.scale)
   const cat0 = kind.cats[0]?.id ?? ''
   const rate = shop.usd_rate ?? 0
   const showUsd = USD_TYPES.includes(kind.type) || rate > 0

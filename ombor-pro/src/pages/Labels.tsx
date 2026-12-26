@@ -16,6 +16,7 @@ import { useToast } from '../components/Toast'
 interface Row { key: string; item: LabelItem; n: number; p?: Product }
 const toItem = (p: Product): LabelItem => ({ name: p.name, sub: [p.size, p.color].filter(Boolean).join(', '), price: p.sell_price, perKg: p.is_weighed, code: p.barcode })
 const MAX = 500
+const LABEL_FS = [[85, 'Kichik'], [100, "O'rtacha"], [120, 'Katta']] as const
 
 // Narx etiketkasi: tovarni tanlang yoki o'zingiz yozing, soni va o'lchamini belgilang, chiqaring
 export function Labels() {
@@ -53,6 +54,7 @@ export function Labels() {
   const draft: LabelItem | null = tab === 'own' && (own.name || own.price) ? { name: own.name, price: parseMoney(own.price), code: own.code || '2000000000008' } : null
   const shown: LabelItem = draft ?? (rows.find((r) => r.key === cur) ?? rows[0])?.item ?? { name: 'Tovar nomi', price: 25000, code: '2000000000008' }
   const tight = pref.code && rows.some((r) => r.item.code && !codeFits(r.item.code, pref))
+  const size = LABEL_FS.find((x) => x[0] === pref.fs)?.[1]
   const zoom = Math.min(1.7, 300 / (pref.w * 96 / 25.4))
 
   async function genCodes() {
@@ -94,7 +96,7 @@ export function Labels() {
       <style>{LABEL_CSS}</style>
       <div className="lb-cols">
         <section className="card lb-src">
-          <nav className="tabs" aria-label="Qanday qo'shiladi"><button className={tab === 'pick' ? 'on' : ''} onClick={() => setTab('pick')}>Tovarlardan tanlash</button><button className={tab === 'own' ? 'on' : ''} onClick={() => setTab('own')}>O'zim yozaman</button></nav>
+          <nav className="tabs" aria-label="Qanday qo'shiladi"><button className={tab === 'pick' ? 'on' : ''} onClick={() => setTab('pick')}>Ro'yxatdan</button><button className={tab === 'own' ? 'on' : ''} onClick={() => setTab('own')}>O'zim yozaman</button></nav>
           {tab === 'pick' ? <>
             <div className="search"><Icon name="search" /><input className="fld" placeholder="Nomi yoki shtrix-kod" aria-label="Tovar qidirish" value={q} onChange={(e) => setQ(e.target.value)} /></div>
             <div className="lb-list">
@@ -120,19 +122,6 @@ export function Labels() {
 
         <section className="card lb-out">
           <div className="lb-stage"><div className="lb-paper" style={{ zoom }} dangerouslySetInnerHTML={{ __html: labelHtml(shown, shop.name, pref) }} /><small className="muted num">{pref.w} × {pref.h} mm</small></div>
-          <div className="lb-set">
-            <div className="lb">Qog'oz o'lchami
-              <div className="row" style={{ gap: 6 }}>
-                {LABEL_SIZES.map((s) => <button key={s.w + 'x' + s.h} type="button" className={'chip' + (!custom && pref.w === s.w && pref.h === s.h ? ' on' : '')} onClick={() => { setCustom(false); set(s) }}>{s.w} × {s.h}</button>)}
-                <button type="button" className={'chip' + (custom ? ' on' : '')} onClick={() => setCustom(true)}>Boshqa</button>
-              </div>
-            </div>
-            {custom && <div className="grid2">{(['w', 'h'] as const).map((k) => <label key={k} className="lb">{k === 'w' ? 'Eni, mm' : "Bo'yi, mm"}<input className="fld num" type="number" min={15} max={110} defaultValue={pref[k]} onChange={(e) => { const v = Number(e.target.value); if (v >= 15 && v <= 110) set({ [k]: v }) }} /></label>)}</div>}
-            <div className="lb">Harflar<div className="row" style={{ gap: 6 }}>{([[85, 'Kichik'], [100, "O'rtacha"], [120, 'Katta']] as const).map(([v, t]) => <button key={v} type="button" className={'chip' + (pref.fs === v ? ' on' : '')} onClick={() => set({ fs: v })}>{t}</button>)}</div></div>
-            <div className="row" style={{ gap: 6 }}>
-              {([['shop', "Do'kon nomi"], ['name', 'Tovar nomi'], ['price', 'Narxi'], ['cur', "so'm"], ['code', 'Shtrix-kod']] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={pref[k]} className={'chip lb-tg' + (pref[k] ? ' sel' : '')} onClick={() => set({ [k]: !pref[k] })}>{pref[k] && <Icon name="check" size={14} />}{t}</button>)}
-            </div>
-          </div>
           {noCode.length > 0 && pref.code && <div className="banner"><Icon name="alert" /><span style={{ flex: 1 }}>{noCode.length} ta tovarda shtrix-kod yo'q.</span>{owner && <button className="btn sec" style={{ minHeight: 38 }} disabled={busy} onClick={genCodes}>Kod berish</button>}</div>}
           {tight && <div className="banner"><Icon name="alert" /><span>Bu o'lchamga shtrix-kod zich tushadi, skaner o'qimasligi mumkin. Kattaroq qog'oz tanlang.</span></div>}
           {rows.length ? <div className="lb-rows">
@@ -144,8 +133,21 @@ export function Labels() {
                 <button className="qb" aria-label={r.item.name + " ko'paytirish"} onClick={(e) => { e.stopPropagation(); count(r.key, r.n + 1) }}><Icon name="plus" size={14} /></button>
               </div>
             ))}
-          </div> : <p className="lb-hint">Chap tomondan tovarni bosing yoki skanerlang. Tanlaganlaringiz shu yerda yig'iladi.</p>}
-          <button className="btn ok big wide" disabled={!total || busy} onClick={() => void printLabels(rows.filter((r) => r.n > 0), shop.name, pref)}><Icon name="printer" />{total ? `${total} ta etiketka chiqarish` : 'Etiketka chiqarish'}</button>
+          </div> : <p className="lb-hint">Ro'yxatdan tovarni bosing yoki skanerlang. Tanlaganlaringiz shu yerda yig'iladi.</p>}
+          <button className={'btn ok big wide lb-go' + (total ? ' has' : '')} disabled={!total || busy} onClick={() => void printLabels(rows.filter((r) => r.n > 0), shop.name, pref)}><Icon name="printer" />{total ? `${total} ta etiketka chiqarish` : 'Etiketka chiqarish'}</button>
+          <details className="lb-opt"><summary><span>Qog'oz va ko'rinishi</span><b className="num">{pref.w} × {pref.h} mm{size ? ', ' + size.toLowerCase() : ''}</b><Icon name="chev" size={16} /></summary><div className="lb-set">
+            <div className="lb">Qog'oz o'lchami
+              <div className="row" style={{ gap: 6 }}>
+                {LABEL_SIZES.map((s) => <button key={s.w + 'x' + s.h} type="button" className={'chip' + (!custom && pref.w === s.w && pref.h === s.h ? ' on' : '')} onClick={() => { setCustom(false); set(s) }}>{s.w} × {s.h}</button>)}
+                <button type="button" className={'chip' + (custom ? ' on' : '')} onClick={() => setCustom(true)}>Boshqa</button>
+              </div>
+            </div>
+            {custom && <div className="grid2">{(['w', 'h'] as const).map((k) => <label key={k} className="lb">{k === 'w' ? 'Eni, mm' : "Bo'yi, mm"}<input className="fld num" type="number" min={15} max={110} defaultValue={pref[k]} onChange={(e) => { const v = Number(e.target.value); if (v >= 15 && v <= 110) set({ [k]: v }) }} /></label>)}</div>}
+            <div className="lb">Harflar<div className="row" style={{ gap: 6 }}>{LABEL_FS.map(([v, t]) => <button key={v} type="button" className={'chip' + (pref.fs === v ? ' on' : '')} onClick={() => set({ fs: v })}>{t}</button>)}</div></div>
+            <div className="row" style={{ gap: 6 }}>
+              {([['shop', "Do'kon nomi"], ['name', 'Tovar nomi'], ['price', 'Narxi'], ['cur', "so'm"], ['code', 'Shtrix-kod']] as const).map(([k, t]) => <button key={k} type="button" aria-pressed={pref[k]} className={'chip lb-tg' + (pref[k] ? ' sel' : '')} onClick={() => set({ [k]: !pref[k] })}>{pref[k] && <Icon name="check" size={14} />}{t}</button>)}
+            </div>
+          </div></details>
         </section>
       </div>
     </>

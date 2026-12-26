@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Picker } from '../components/Picker'
 import { useToast } from '../components/Toast'
@@ -24,6 +25,7 @@ export function Branches() {
   return (
     <>
       <div className="head">
+        <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
         <div><h1>Filiallar</h1><div className="sub">Hamma do'koningiz bitta joyda</div></div>
         <div className="head-acts"><div className="tabs">{([['hisobot', 'Umumiy hisobot'], ['filiallar', "Do'konlar"], ['kochirish', "Ko'chirish"]] as const).map(([k, l]) => <button key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div></div>
       </div>

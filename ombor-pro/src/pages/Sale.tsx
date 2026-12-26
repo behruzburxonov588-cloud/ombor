@@ -4,6 +4,7 @@ import type { Product } from '../lib/types'
 import { money, qty } from '../lib/format'
 import { useShop } from '../session'
 import { Icon } from '../components/Icon'
+import { flyToCart } from '../lib/motion'
 import { Thumb } from '../components/Thumb'
 import { Checkout } from '../components/Checkout'
 import { SaleHeader } from '../components/SaleTabs'
@@ -49,7 +50,7 @@ export function Sale() {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const l = s ? items.filter((p) => p.name.toLowerCase().includes(s) || p.barcode === s) : items
+    const w = s.split(/\s+/), l = s ? items.filter((p) => { const n = p.name.toLowerCase(); return w.every((x) => n.includes(x)) || p.barcode === s }) : items
     return [...l].sort((a, b) => (rank[b.id] ?? 0) - (rank[a.id] ?? 0))
   }, [q, items, rank])
 
@@ -60,7 +61,7 @@ export function Sale() {
   const usedCats = useMemo(() => kind.cats.filter((c) => items.some((p) => p.category === c.id)), [kind, items])
   const [szPick, setSzPick] = useState<Product[] | null>(null)
   const tiles = useMemo(() => {
-    const list = cat ? shown.filter((p) => p.category === cat) : shown
+    const list = cat && !q.trim() ? shown.filter((p) => p.category === cat) : shown
     if (!kind.sizes.length) return list.map((p) => ({ key: p.id, items: [p] }))
     const out: { key: string; items: Product[] }[] = []; const at: Record<string, number> = {}
     for (const p of list) {
@@ -73,7 +74,7 @@ export function Sale() {
     const rank = (z: string | null) => { const v = (z ?? '').toUpperCase(); if (/^\d+([.,]\d+)?$/.test(v)) return 1000 + parseFloat(v.replace(',', '.')); const i = letters.indexOf(v); return i < 0 ? 5000 : i }
     for (const g of out) g.items.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size), undefined, { numeric: true }))
     return out
-  }, [shown, kind.sizes, cat])
+  }, [shown, kind.sizes, cat, q])
   // Savatdagi soni kartochkada ko'rinadi; bosilganda kartochka "javob beradi"
   const inCart = useMemo(() => { const m: Record<string, number> = {}; for (const l of lines) m[l.product.id] = (m[l.product.id] ?? 0) + l.qty; return m }, [lines])
   const [hit, setHit] = useState<{ id: string; n: number }>({ id: '', n: 0 })
@@ -90,6 +91,7 @@ export function Sale() {
 
   // Skaner: kod kelishi bilan savatga tushadi (maydonni bosish shart emas)
   function scan(code: string) {
+    window.dispatchEvent(new Event('ombor-scan'))
     const r = resolveScan(code, items)
     if (r) { beep(); add(r.product, r.qty); setQ('') }
     else { beep(false); setUnknown(code); setQ('') }
@@ -99,8 +101,20 @@ export function Sale() {
   function onEnter() {
     const s = q.trim(); if (!s) return
     if (/^\d{4,}$/.test(s)) return scan(s)
-    if (shown.length === 1) { add(shown[0]); setQ('') } else toast(`"${s}" topilmadi`, 'err')
+    // Birinchi topilgan tovar: ekranda u ajratib ko'rsatilgan
+    const f = tiles[0]?.items; if (!f) return toast(`"${s}" topilmadi`, 'err')
+    if (f.length > 1) setSzPick(f); else add(f[0])
+    setQ('')
   }
+  // Harf bosilsa, qidiruv maydoniga o'zi o'tadi: sichqoncha kerak emas
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement
+      if (e.ctrlKey || e.altKey || e.metaKey || !/^\p{L}$/u.test(e.key) || t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || document.querySelector('[role="dialog"]')) return
+      search.current?.focus()
+    }
+    window.addEventListener('keydown', h); return () => window.removeEventListener('keydown', h)
+  }, [])
 
   return (
     <>
@@ -121,23 +135,25 @@ export function Sale() {
             </div>
             <Link to="/mahsulotlar/qabul" className="btn big" style={{ marginTop: 14 }}><Icon name="plus" />Tovar qabul qilish</Link>
           </Empty></div>}
-          {usedCats.length > 1 && (
+          {usedCats.length > 1 && !q.trim() && (
             <div className="cat-row" role="tablist" aria-label="Kategoriyalar">
               <button role="tab" aria-selected={!cat} className={'chip' + (!cat ? ' on' : '')} onClick={() => setCat('')}>Hammasi</button>
               {usedCats.map((c) => <button key={c.id} role="tab" aria-selected={cat === c.id} className={'chip' + (cat === c.id ? ' on' : '')} onClick={() => setCat(c.id)}>{c.label}</button>)}
             </div>
           )}
           <div className="tiles">
-            {tiles.map(({ key, items: g }) => {
+            {!!items.length && !tiles.length && <div className="t-none"><b>"{q.trim()}" topilmadi</b><span>Nomini boshqacha yozib ko'ring yoki yangi tovar qo'shing.</span><Link to="/mahsulotlar/qabul" className="btn sec"><Icon name="plus" size={18} />Tovar qo'shish</Link></div>}
+            {tiles.map(({ key, items: g }, at) => {
               const p = g[0]; const grp = g.length > 1
               const c = g.reduce((a, x) => a + (inCart[x.id] ?? 0), 0)
               const stock = g.reduce((a, x) => a + x.stock, 0); const low = g.every((x) => x.stock <= x.min_stock)
               const prices = g.map((x) => x.sell_price); const minP = Math.min(...prices)
               return (
-              <button key={key} className={'tile' + (low ? ' low' : '') + (c ? ' in' : '')} onClick={() => grp ? setSzPick(g) : add(p)}>
+              <button key={key} className={'tile' + (low ? ' low' : '') + (c ? ' in' : '') + (q.trim() && !at ? ' first' : '')} onClick={(e) => { if (grp) return setSzPick(g); if (!p.is_weighed) flyToCart(e.currentTarget); add(p) }}>
                 {g.some((x) => x.id === hit.id) && <span className="t-hit" key={hit.n} />}
                 {c ? <span className="t-q num" key={'q' + c}>{p.is_weighed ? qty(c, 'kg') : '× ' + qty(c)}</span> : null}
-                <Thumb p={p} size={-1} h={104} />
+                {q.trim() && !at ? <kbd className="t-ent only-lg">Enter</kbd> : null}
+                <Thumb p={p} size={-1} h={84} />
                 <span className="nm">{p.name}{!grp && p.color ? <span className="muted" style={{ fontWeight: 500 }}> · {p.color}</span> : grp && p.color ? <span className="muted" style={{ fontWeight: 500 }}> · {p.color}</span> : null}</span>
                 {(grp || (p.size && kind.sizes.length > 0)) && <span className="t-sz">{g.map((x) => <i key={x.id} className={x.stock <= 0 ? 'out' : ''}>{x.size}</i>)}</span>}
                 <span className="t-bot">
@@ -148,11 +164,11 @@ export function Sale() {
             )})}
           </div>
         </section>
-        <Checkout lines={lines} setLines={setLines} onSold={() => setTick((t) => t + 1)} />
+        <Checkout lines={lines} setLines={setLines} onSold={() => { setTick((t) => t + 1); setQ('') }} />
       </div>
       {lines.length > 0 && !savatSeen && (
         <button className="cart-bar" onClick={() => document.getElementById('savat')?.scrollIntoView({ behavior: 'smooth' })}>
-          <span><Icon name="cart" /> {lines.length} ta tovar</span>
+          <span><Icon name="cart" /> <i className="cb-n num" key={lines.reduce((a, l) => a + l.qty, 0)}>{lines.length}</i> ta tovar</span>
           <b className="num">{money(cartTotal ?? lines.reduce((a, l) => a + lineSum(l), 0))} so'm</b>
           <span>Sotish ›</span>
         </button>

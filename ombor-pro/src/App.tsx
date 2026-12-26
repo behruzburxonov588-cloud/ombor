@@ -1,13 +1,11 @@
 import { lazy, Suspense } from 'react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useSession } from './session'
-import { useKind } from './lib/kind'
 import { Layout } from './components/Layout'
 import { Login } from './pages/Login'
 import { Onboarding } from './pages/Onboarding'
 import { DeviceLimit } from './pages/DeviceLimit'
 import { Sale } from './pages/Sale'
-import { ScaleSale } from './pages/ScaleSale'
 import { Receipts } from './pages/Receipts'
 import { Products } from './pages/Products'
 import { Labels } from './pages/Labels'
@@ -57,7 +55,6 @@ export function App() {
 }
 
 function Shell() {
-  const kind = useKind()
   const { shop } = useShop()
   const v2 = v2On(shop)
   return (
@@ -78,7 +75,7 @@ function Shell() {
         <Route path="/mahsulotlar/qoldiq" element={<StockPage />} />
         <Route path="/mahsulotlar/yetkazib" element={<SuppliersPage />} />
         <Route path="/savdo" element={<Sale />} />
-        <Route path="/savdo/tarozi" element={kind.scale ? <ScaleSale /> : <Navigate to="/savdo" replace />} />
+        <Route path="/savdo/tarozi" element={<Navigate to="/savdo" replace />} />
         <Route path="/savdo/cheklar" element={<Receipts />} />
         <Route path="/mahsulotlar" element={<Products />} />
         <Route path="/mahsulotlar/tahlil" element={<Analysis />} />

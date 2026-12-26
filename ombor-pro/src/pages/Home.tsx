@@ -11,6 +11,7 @@ import { addDays } from '../components/DueField'
 import { daysOf } from '../components/PeriodBar'
 import { BarChart } from '../components/Chart'
 import { Icon } from '../components/Icon'
+import { Count } from '../components/Count'
 import { Stat } from '../components/Stat'
 import { Thumb } from '../components/Thumb'
 import { Empty } from '../components/Empty'
@@ -44,7 +45,7 @@ export function Home() {
   const low = (items ?? []).filter((p) => p.stock <= p.min_stock).sort((a, b) => a.stock - b.stock)
   const value = (items ?? []).reduce((a, p) => a + Math.max(0, p.stock) * (owner ? p.buy_price : p.sell_price), 0)
   const diff = was?.revenue && now?.revenue ? Math.round(((now?.revenue ?? 0) - was.revenue) / was.revenue * 100) : null
-  const quick: [string, string, string][] = [['/savdo', 'register', 'Savdo qilish'], ['/mahsulotlar/qabul', 'in', 'Tovar kirimi'], ['/qarzlar', 'handcoin', "Qarz to'lovi"], ['/mahsulotlar/etiketka', 'tag', 'Etiketka'], ...(owner ? [['/xarajat', 'wallet', 'Xarajat yozish'] as [string, string, string]] : []), ['/savdo/cheklar', 'receipt', 'Cheklar']]
+  const quick: [string, string, string][] = [['/mahsulotlar/qabul', 'in', 'Tovar kirimi'], ['/mahsulotlar/qoldiq', 'box', 'Ombor qoldig\'i'], ['/qarzlar', 'handcoin', "Qarz to'lovi"], ['/mahsulotlar/etiketka', 'tag', 'Etiketka'], ...(owner ? [['/xarajat', 'wallet', 'Xarajat yozish'] as [string, string, string]] : []), ['/savdo/cheklar', 'receipt', 'Cheklar']]
   const d = new Date()
   return (
     <>
@@ -53,7 +54,7 @@ export function Home() {
       <div className="hm-top">
         <section className="hm-hero">
           <small>Bugungi savdo</small>
-          <b className="num" key={now?.revenue ?? 0}>{days ? money(now?.revenue ?? 0) : '…'} <span>so'm</span></b>
+          <b className="num">{days ? <Count n={now?.revenue ?? 0} /> : '…'} <span>so'm</span></b>
           <div className="hm-hs num">
             <span>{now?.checks ?? 0} ta chek</span>
             {diff != null && <span className={diff >= 0 ? 'up' : 'dn'}><Icon name={diff >= 0 ? 'up' : 'down'} size={15} />Kechagidan {Math.abs(diff)}% {diff >= 0 ? "ko'p" : 'kam'}</span>}

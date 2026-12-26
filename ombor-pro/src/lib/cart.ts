@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
-import type { CartLine, Off } from './types'
+import type { CartLine, CustomerStat, Off } from './types'
 
-// Bitta umumiy savat: "Sotish" va "Tarozi" sahifalari bir xil savatni ko'radi.
+// Bitta umumiy savat: sahifa almashsa ham joyida turadi.
 // Kilolik va donalik tovarlar aralash bitta chekda sotiladi. Sahifa yangilansa ham saqlanadi.
 const KEY = 'ombor-savat'
 let lines: CartLine[] = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]') } catch { return [] } })()
@@ -16,6 +16,30 @@ const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f
 export function useCart() {
   const cur = useSyncExternalStore(subscribe, () => lines)
   return [cur, (v: CartLine[] | ((c: CartLine[]) => CartLine[])) => set(typeof v === 'function' ? v(lines) : v)] as const
+}
+
+// ---------- Kutib turgan savatlar ----------
+// Mijoz pul olib kelguncha yoki narsa eslaguncha savat chetga qo'yiladi, navbat to'xtamaydi.
+// Brauzer yopilsa ham saqlanadi, har do'konniki alohida.
+export interface Held { id: string; at: number; lines: CartLine[]; chq: Off; cust: CustomerStat | null; sale: { key: string; id: string } }
+const heldKey = (shopId: string) => 'ombor-kutmoqda-' + shopId
+const heldCache = new Map<string, { raw: string; list: Held[] }>()
+function readHeld(shopId: string): Held[] {
+  const raw = localStorage.getItem(heldKey(shopId)) ?? '[]', c = heldCache.get(shopId)
+  if (c?.raw === raw) return c.list
+  let list: Held[] = []
+  try { const v = JSON.parse(raw); if (Array.isArray(v)) list = v.filter((x) => Array.isArray(x?.lines) && x.lines.length) } catch { /* buzuq yozuv: bo'sh ro'yxat */ }
+  heldCache.set(shopId, { raw, list }); return list
+}
+const heldSubs = new Set<() => void>()
+export function useHeld(shopId: string) {
+  const list = useSyncExternalStore((f) => {
+    heldSubs.add(f); window.addEventListener('storage', f)
+    return () => { heldSubs.delete(f); window.removeEventListener('storage', f) }
+  }, () => readHeld(shopId))
+  // Boshqa oynada o'zgargan bo'lishi mumkin, shuning uchun har safar qaytadan o'qiladi
+  const change = (f: (l: Held[]) => Held[]) => { localStorage.setItem(heldKey(shopId), JSON.stringify(f(readHeld(shopId)))); heldSubs.forEach((x) => x()) }
+  return [list, change, () => readHeld(shopId)] as const
 }
 
 /** Qator summasi: bazadagi kabi aniq yaxlitlanadi (kilolik tovarda 0,001 gacha) */

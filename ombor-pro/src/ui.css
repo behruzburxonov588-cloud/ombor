@@ -258,3 +258,74 @@ h1 { letter-spacing: -.022em; text-wrap: balance } h2 { text-wrap: balance }
   .dbt-stats > .stat2 { flex: 0 0 auto; min-width: 124px } .dbt-stats .s2-sub { display: none !important }
   .dbt-stats > .stat2.red:not(:first-child) { order: -1 } .dbt-stats > .stat2:first-child { order: -2 }
 }
+
+/* ---------- Sodda bo'limlar va tez savdo ---------- */
+:root:not([data-theme="tun"]), [data-theme="toza"], [data-theme="kok"] { --muted: #586476 }
+/* Ombor: to'rtta bo'lim va "Yana" */
+.subnav { overflow: visible }
+.sn-more { position: relative } .sn-more > button { display: flex; align-items: center; gap: 5px; padding: 11px 12px; min-height: 44px; border: 0; background: none; font: inherit; font-size: 14.5px; font-weight: 550; color: var(--muted); cursor: pointer; border-bottom: 2.5px solid transparent; max-width: 100% }
+.sn-more > button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap } .sn-more > button > svg { flex: 0 0 auto; transition: transform .18s } .sn-more > button[aria-expanded="true"] > svg { transform: rotate(180deg) }
+.sn-more > button:hover { color: var(--ink) } .sn-more > button.on { color: var(--blue); border-color: var(--blue); font-weight: 650 }
+.sn-pop { position: absolute; z-index: 40; top: calc(100% + 6px); left: 0; width: 350px; max-width: calc(100vw - 32px); padding: 6px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh2); animation: fade .14s ease-out }
+.subnav .sn-pop a { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border: 0; border-radius: 11px; color: var(--ink); white-space: normal } .subnav .sn-pop a:hover, .subnav .sn-pop a:focus-visible { background: var(--hover) } .subnav .sn-pop a.on { background: var(--blue-l) }
+.sn-pop i { width: 38px; height: 38px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 11px; background: var(--blue-l); color: var(--blue) } .sn-pop b { display: block; font-size: 15px; font-weight: 600 } .sn-pop small { display: block; font-size: 13px; font-weight: 400; color: var(--muted); line-height: 1.3 }
+/* Kassa */
+.tiles { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px }
+.tile.first { border-color: var(--blue); box-shadow: 0 0 0 2px var(--blue) } .t-ent { position: absolute; z-index: 2; left: 8px; top: 8px; background: #4F46E5; color: #fff; border: 0; border-radius: 6px; padding: 3px 8px; font-size: 12px; font-weight: 600 }
+.t-none { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 36px 16px; text-align: center; color: var(--muted) } .t-none b { font-size: 17px; color: var(--ink) } .t-none .btn { margin-top: 6px }
+.ck-acts { margin-left: auto; display: flex; gap: 4px } .ck-acts .btn { min-height: 38px; padding: 0 12px; font-size: 14px }
+.held { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; align-items: center; padding: 8px; border-radius: 14px; background: var(--gold-l); min-width: 0; align-self: stretch } .held::-webkit-scrollbar { display: none } .held > small { flex: 0 0 auto; color: var(--gold-d); font-weight: 600; font-size: 13px; padding-left: 4px; max-width: 62px; line-height: 1.2 }
+.held button { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 7px 12px; min-height: 46px; border-radius: 11px; border: 1px solid var(--line2); background: var(--card); color: var(--ink); font: inherit; text-align: left; cursor: pointer } .held button:hover { border-color: var(--blue) } .held button svg { color: var(--gold-d) } .held button b { display: block; font-size: 14.5px } .held button small { display: block; font-size: 12.5px; color: var(--muted); max-width: 170px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.q-in { width: 52px; min-height: 36px; text-align: center; border: 1px solid transparent; border-radius: 9px; font: inherit; font-weight: 700; font-size: 16px; color: var(--ink); background: transparent } .q-in:hover { border-color: var(--line2) } .q-in:focus { border-color: var(--blue); background: var(--card); outline: 0; box-shadow: 0 0 0 3px var(--blue-l) }
+.ln-kg { display: flex; align-items: center; gap: 4px; font-weight: 600; color: var(--muted) } .ln-kg .q-in { width: 70px; border-color: var(--line) }
+/* Kilolab sotish oynasi */
+.wg { width: min(460px, 100%) } .wg-h { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px }
+.wg-q { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px } .wg-q button { min-height: 62px; border: 1px solid var(--line2); border-radius: 13px; background: var(--card); color: var(--ink); font: inherit; cursor: pointer } .wg-q button:hover { border-color: var(--blue); background: var(--blue-ll) } .wg-q button:active { transform: scale(.97) } .wg-q b { display: block; font-size: 17px } .wg-q small { color: var(--muted); font-size: 12.5px }
+.wg-in { font-size: 21px !important; min-height: 56px } .wg-go { justify-content: space-between; padding: 0 20px } .wg-go:not(:has(b)) { justify-content: center }
+.wg-live { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 13px; background: var(--teal-l); color: var(--teal-d); font-weight: 600 } .wg-live b { font-size: 24px } .wg-live small { margin-left: auto; font-size: 14px }
+/* Sana, etiketka */
+.dt-w { display: block; min-width: 0 } .per-own .dt-w { flex: 1 } .hist-pick .dt-w { width: 170px } .rc-day { width: 170px }
+.lb-opt { border-top: 1px solid var(--line); padding-top: 4px } .lb-opt > summary { display: flex; align-items: center; gap: 8px; min-height: 46px; cursor: pointer; list-style: none; font-weight: 600 } .lb-opt > summary::-webkit-details-marker { display: none } .lb-opt > summary b { margin-left: auto; color: var(--muted); font-weight: 500; font-size: 14px } .lb-opt > summary svg { transition: transform .18s } .lb-opt[open] > summary svg { transform: rotate(180deg) } .lb-opt .lb-set { padding-top: 8px }
+@media (min-width: 961px) { .lb-out { position: sticky; top: 16px; max-height: calc(100vh - 32px); overflow-y: auto } }
+@media (max-width: 860px) {
+  .head > nav.tabs.sp { display: flex !important; width: 100% } .head > nav.tabs.sp > * { flex: 1 1 0 !important; justify-content: center; min-height: 40px }
+  .subnav { gap: 0 } .subnav > a { padding: 11px 8px; font-size: 14px } .sn-more { flex: 1 1 0; min-width: 0; display: flex; justify-content: flex-end; position: static } .sn-more > button { padding: 11px 4px; font-size: 14px; min-width: 0 } .subnav { position: relative } .sn-pop { left: 0; right: 0; width: auto; max-width: none }
+  .mn-g { display: block; background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden } .mn-g > a, .mn-g > button, .mn-g > label { flex-direction: row !important; align-items: center !important; gap: 12px !important; padding: 9px 14px !important; min-height: 58px; width: 100%; border: 0; border-radius: 0 } .mn-g > * + * { border-top: 1px solid var(--line) !important }
+  .mn-g i { width: 38px; height: 38px } .mn-g > * > span:not(.sw) { flex: 1 1 0 !important } .mn-g > * > svg { position: static !important } .mn-sw .sw { position: static !important }
+  .lb-go { display: none } .lb-go.has { display: flex; position: fixed; z-index: 30; left: 14px; right: 14px; width: auto; bottom: calc(96px + env(safe-area-inset-bottom)); box-shadow: var(--sh2) } .main:has(.lb-go.has) { padding-bottom: calc(180px + env(safe-area-inset-bottom)) !important }
+}
+.tabs button, .seg button { justify-content: center; text-align: center }
+.subnav { align-items: flex-end } .subnav > a, .sn-more > button { line-height: 20px; padding-top: 11px; padding-bottom: 10.5px }
+@media (max-width: 560px) { .sk-r { flex-wrap: nowrap } .sk-r .tag { display: none } .sk-r:has(.tag.bad) .sk-q b { color: var(--red) } .sk-r:has(.tag.warn) .sk-q b { color: var(--gold-d) } .sk-q { text-align: right; flex: 0 0 auto } }
+@media (max-width: 860px) { .dbt-h .head-acts > .tabs > * { flex: 1 1 0 !important } }
+
+/* ---------- Harakat: qisqa (0.2–0.4 s), bosishni to'xtatmaydi ----------
+   Harakatni kamaytirish yoqilgan bo'lsa, yuqoridagi umumiy qoida hammasini o'chiradi */
+.page { animation: none } :where(.page > *) { animation: page .26s var(--ease) backwards } .page > .head { animation: none }
+:where(.page > :nth-child(3)) { animation-delay: .03s } :where(.page > :nth-child(4)) { animation-delay: .06s } :where(.page > :nth-child(n+5)) { animation-delay: .09s }
+/* Bo'lim almashganda ostki chiziq o'sib chiqadi */
+.subnav > a.on, .sn-more > button.on { border-color: transparent; position: relative } .subnav > a.on::after, .sn-more > button.on::after { content: ''; position: absolute; left: 0; right: 0; bottom: -2.5px; height: 2.5px; border-radius: 3px; background: var(--blue); animation: barx .28s var(--ease) }
+@keyframes barx { from { transform: scaleX(.3); opacity: 0 } }
+/* Kassa: yangi qator sirg'alib tushadi, soni o'zgarsa yonib o'chadi */
+.line { position: relative } .line.just { animation: lnin .24s var(--ease) } @keyframes lnin { from { opacity: 0; transform: translateY(-8px) } }
+.ln-fl { position: absolute; inset: 0 -8px; border-radius: 10px; background: var(--teal); opacity: 0; pointer-events: none; animation: thit .7s ease-out }
+.cart-bar { animation: barup .3s var(--ease) } @keyframes barup { from { transform: translateY(24px); opacity: 0 } } .cb-n { font-style: normal; display: inline-block; animation: qpop .3s cubic-bezier(.3,1.6,.5,1) }
+.held { animation: pkIn .24s var(--ease) } .held button { animation: heldin .3s var(--ease); transition: border-color .15s, transform .12s } .held button:active { transform: scale(.97) } @keyframes heldin { from { transform: translateX(26px); opacity: 0 } }
+.checkout > .card { animation: pkIn .22s var(--ease) } .paym button { transition: background-color .16s, border-color .16s, color .16s, transform .12s } .paym button:active { transform: scale(.96) } .paym button.on svg { animation: qpop .3s cubic-bezier(.3,1.6,.5,1) }
+.b-spin { display: inline-flex; align-items: center; gap: 10px }
+/* Sotildi oynasi: belgi, keyin qaytim, keyin tugmalar */
+.checkout.done > :nth-child(n+3):not(.done-ic) { animation: page .28s .12s var(--ease) backwards } .checkout.done > .done-change { animation: chg .42s .16s cubic-bezier(.3,1.4,.5,1) backwards } @keyframes chg { from { transform: scale(.88); opacity: 0 } } .checkout.done > .btn { animation-delay: .22s }
+/* Xabar, ochiladigan joylar, chiziqlar */
+.toast { animation: tin .3s cubic-bezier(.2,1.2,.4,1) } .toast svg { animation: qpop .34s .08s cubic-bezier(.3,1.6,.5,1) backwards } .toast.err { animation: tin .3s cubic-bezier(.2,1.2,.4,1), shake .32s .28s ease-in-out } @keyframes tin { from { transform: translateY(18px) scale(.96); opacity: 0 } } @keyframes shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
+.lb-opt[open] > .lb-set { animation: pkIn .22s var(--ease) } .sn-pop { transform-origin: top; animation: pkIn .18s var(--ease) }
+.split i { transform-origin: left } .split i { animation: grx .5s var(--ease) } @keyframes grx { from { transform: scaleX(0) } }
+.hm-q a, .mn-g > a, .mn-g > button { transition: border-color .16s, transform .12s, box-shadow .16s } .hm-q a:active, .mn-g > a:active, .mn-g > button:active, .day-strip button:active { transform: scale(.98) } .hm-q a i, .mn-g i { transition: transform .2s var(--ease) } @media (hover: hover) { .hm-q a:hover i, .mn-g > a:hover i { transform: scale(1.08) } .tile > .thumb img { transition: transform .3s var(--ease) } .tile:hover > .thumb img { transform: scale(1.05) } }
+.empty svg { animation: qpop .4s cubic-bezier(.3,1.4,.5,1) }
+.cash-box .seg button { white-space: nowrap; padding: 0 2px; font-size: 13.5px !important }
+[data-theme="tun"] .day-strip button.on { background: #4F46E5; border-color: #4F46E5 }
+[data-theme="tun"] .lb-opt button.on, [data-theme="tun"] .sh-av { background: #4F46E5 !important; border-color: #4F46E5 !important; color: #fff !important }
+@media (min-width: 861px) { .cat-row { gap: 6px } .cat-row .chip { padding: 0 12px } }
+[data-theme="tun"] .s2-nav button.on b, [data-theme="tun"] .s2-nav a.on b { color: #fff }
+.stat2 .s2-ic { flex: 0 0 36px !important; width: 36px; height: 36px }
+[data-theme="tun"] .s2-grp button.on b, [data-theme="tun"] .lb-tg.sel { color: #C9C5FF }
+[data-theme="tun"] .head .btn.ok { background: #4F46E5; border-color: #4F46E5 }

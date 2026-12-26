@@ -116,14 +116,6 @@ kbd { font: 600 12px 'Inter Variable', sans-serif; border: 1px solid currentColo
 .total { background: var(--blue-ll); border-radius: 12px; padding: 16px; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap }
 .total b { font-size: 32px; font-weight: 800; letter-spacing: -0.02em }
 
-/* Scale */
-.scale { background: var(--blue); border-radius: 20px; padding: 22px 24px; color: #fff; display: flex; flex-direction: column; gap: 16px }
-.scale .w { flex: 1 1 260px; background: var(--blue-d); border-radius: 14px; padding: 16px 20px }
-.scale .w b { font-size: 64px; line-height: 1.05; font-weight: 800; letter-spacing: -0.02em; color: var(--mint) }
-.scale .s { flex: 1 1 220px; background: var(--gold); color: var(--ink); border-radius: 14px; padding: 16px 20px }
-.scale .s b { font-size: 44px; line-height: 1.15; font-weight: 800 }
-.scale .ghostbtn { min-height: 40px; padding: 0 12px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 14px; border: 1.5px solid rgba(255,255,255,.3); background: transparent; color: #fff }
-.scale .ghostbtn.on { background: var(--card); color: var(--blue); border-color: #fff }
 
 /* Auth screens */
 .auth { min-height: 100vh; display: flex; flex-wrap: wrap }
@@ -162,8 +154,6 @@ kbd { font: 600 12px 'Inter Variable', sans-serif; border: 1px solid currentColo
   .avatar { display: none }
   .main { padding: 16px }
   .auth-l, .auth-r { padding: 28px 20px }
-  .scale .w b { font-size: 48px }
-  .scale .s b { font-size: 34px }
   h1 { font-size: 24px }
 }
 
@@ -860,8 +850,8 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .day-strip button b { font-size: 22px; font-weight: 800; line-height: 1.1; color: var(--ink) }
 .day-strip button span { font-size: 12px; color: var(--muted) }
 .day-strip button:hover { border-color: var(--blue) }
-.day-strip button.on { background: var(--blue); border-color: var(--blue); box-shadow: 0 8px 18px rgba(22,48,122,.25) }
-.day-strip button.on small, .day-strip button.on span { color: #C9D5F2 } .day-strip button.on b { color: #fff }
+.day-strip button.on { background: var(--blue); border-color: var(--blue); box-shadow: none }
+.day-strip button.on small, .day-strip button.on span { color: #fff } .day-strip button.on b { color: #fff }
 .hist-title { display: flex; align-items: baseline; gap: 12px } .hist-title h2 { margin: 0; font-size: 22px }
 .hist-cols { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; align-items: start }
 .hist-h { display: flex; align-items: center; gap: 8px; padding: 14px 18px; border-bottom: 1px solid var(--line) }

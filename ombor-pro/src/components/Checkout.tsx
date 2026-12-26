@@ -12,13 +12,14 @@ import { Picker } from './Picker'
 import { isDesktop } from '../lib/scanner'
 import { v2On } from '../lib/plan'
 import { bonusCfg, bonusPct, level } from '../lib/bonus'
-import { lineSum, offSum, spread } from '../lib/cart'
+import { lineSum, offSum, spread, useHeld, type Held } from '../lib/cart'
 import { PAY_NAME, paysOf } from '../lib/pay'
 import type { ReceiptPlan } from './Receipt'
 import { autoPrint as isAuto } from '../lib/printer'
 import { addDays, DueField } from './DueField'
+import { DatePick } from './DateField'
 
-export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLines: (l: CartLine[]) => void; onSold: () => void }) {
+export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLines: (l: CartLine[] | ((c: CartLine[]) => CartLine[])) => void; onSold: () => void }) {
   const { shop, user } = useShop()
   const kind = useKind()
   const toast = useToast()
@@ -95,6 +96,33 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   // Mijoz bergan pulni kassir kiritmasa, aniq summa to'langan hisoblanadi (taxmin qilinmaydi)
   const g = given ?? (givenTxt ? parseMoney(givenTxt) : total)
   const picked = given != null || !!givenTxt
+
+  // Skaner ishlaganda yozilayotgan pul maydoniga kod tushib qolmasin
+  useEffect(() => { const f = () => { setGiven(null); setGivenTxt('') }; window.addEventListener('ombor-scan', f); return () => window.removeEventListener('ombor-scan', f) }, [])
+
+  // Savatni chetga qo'yish va qaytarish: navbatdagi mijoz kutib qolmaydi
+  const [held, setHeld, heldNow] = useHeld(shop.id)
+  const heldSum = (h: Held) => { const s = h.lines.reduce((a, l) => a + lineSum(l) - (v2 ? offSum(l.off, lineSum(l)) : 0), 0); return s - (v2 ? offSum(h.chq, s) : 0) }
+  const pack = (): Held => ({ id: crypto.randomUUID(), at: Date.now(), lines, chq, cust: bcust, sale: tryId.current })
+  function clean() {
+    setChq({}); setBonTxt(''); setOpenOff(null); setOpenChq(false); setBcust(null); setBq(''); setCust(''); setNewCust(''); setCustPhone('')
+    setMix({ cash: '', card: '', debt: '' }); setDownTxt(''); setNote(''); setDue(addDays(30)); setMethod('cash'); setGiven(null); setGivenTxt('')
+    tryId.current = { key: '', id: '' }; setDone(null)
+  }
+  function hold() {
+    if (!lines.length || busy) return
+    const h = pack(); setHeld((l) => [...l, h]); clean(); setLines([])
+    toast("Savat kutib turibdi. Keyingi mijozga sotavering")
+  }
+  function recall(id: string) {
+    if (busy) return
+    const h = heldNow().find((x) => x.id === id); if (!h) return
+    const mine = lines.length ? pack() : null
+    setHeld((l) => { const rest = l.filter((x) => x.id !== id); return mine ? [...rest, mine] : rest })
+    clean(); setLines(h.lines); setChq(h.chq ?? {}); setBcust(h.cust); setCust(h.cust?.id ?? ''); tryId.current = h.sale ?? { key: '', id: '' }
+  }
+  const waiting = held.length > 0 && <div className="held" aria-label="Kutib turgan savatlar"><small>Kutib turibdi</small>{held.map((h) => (
+    <button key={h.id} onClick={() => recall(h.id)} title={h.lines.map((l) => l.product.name).join(', ')}><Icon name="clock" size={16} /><span><b className="num">{money(heldSum(h))} so'm</b><small className="num">{h.cust ? h.cust.name : h.lines[0].product.name}{h.lines.length > 1 ? ` +${h.lines.length - 1}` : ''} · {hhmm(h.at)}</small></span></button>))}</div>
 
   const setQty = (i: number, q: number) => {
     const next = [...lines]
@@ -178,6 +206,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
 
   if (done && !lines.length) return (
     <aside className="card pad col-side sticky checkout done" id="savat" aria-live="polite">
+      {waiting}
       <div className="done-ic"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} /></svg></div>
       <div style={{ textAlign: 'center' }}><h2 style={{ fontSize: 24 }}>Sotildi</h2><div className="muted num">Chek #{done.sale.number} · {money(done.sale.total)} so'm · {done.plan ? 'muddatli' : PAY_NAME[done.sale.pay_method].toLowerCase()}</div></div>
       {done.change > 0
@@ -215,7 +244,8 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
 
   return (
     <aside className="card pad col-side sticky checkout" id="savat">
-      <div className="head"><h2>Savat{lines.length ? <span className="muted" style={{ fontWeight: 500 }}> · {lines.length}</span> : ''}</h2>{lines.length > 0 && <button className="btn ghost sp" style={{ minHeight: 36, color: 'var(--red)' }} onClick={() => confirm("Savat tozalansinmi?") && setLines([])}>Tozalash</button>}</div>
+      <div className="head"><h2>Savat{lines.length ? <span className="muted" style={{ fontWeight: 500 }}> · {lines.length}</span> : ''}</h2>{lines.length > 0 && <div className="ck-acts"><button className="btn soft" disabled={busy} onClick={hold} title="Savatni chetga qo'yib, keyingi mijozga sotish"><Icon name="clock" size={16} />Kutib tursin</button><button className="btn ghost" style={{ color: 'var(--red)' }} disabled={busy} onClick={() => confirm("Savat tozalansinmi?") && setLines([])}>Tozalash</button></div>}</div>
+      {waiting}
       <div className="cart-lines">
       {!lines.length && <ol className="steps">
         <li><b>Tovarni tanlang</b><span>Chapdagi tovarni bosing yoki shtrix-kodni skanerlang</span></li>
@@ -224,6 +254,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
       </ol>}
       {lines.map((l, i) => (
         <Fragment key={l.product.id + i}><div className={'line' + (i === lines.length - 1 ? ' just' : '')}>
+          {i === lines.length - 1 && <i className="ln-fl" key={l.qty} aria-hidden />}
           <Thumb p={l.product} size={40} />
           <div className="ln-i">
             <div className="nm">{l.product.name}</div>
@@ -232,10 +263,10 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
             {l.qty > l.product.stock && <div className="num" style={{ fontSize: 12, color: 'var(--red)', fontWeight: 700 }}>⚠ omborda {qty(Math.max(0, l.product.stock), l.product.unit)} bor</div>}
           </div>
           {l.product.is_weighed
-            ? <span className="num" style={{ fontWeight: 700 }}>{qty(l.qty, 'kg')}</span>
+            ? <span className="ln-kg"><QtyField value={l.qty} onChange={(q) => setQty(i, q)} label={l.product.name + ', kilosi'} dec />kg</span>
             : <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button className="qb" aria-label="Kamaytirish" onClick={() => setQty(i, l.qty - 1)}><Icon name="minus" size={16} /></button>
-                <input className="num" aria-label="Soni" value={qty(l.qty)} onChange={(e) => setQty(i, parseNum(e.target.value))} style={{ width: 44, textAlign: 'center', border: 0, fontWeight: 700, fontSize: 16, background: 'transparent' }} />
+                <QtyField value={l.qty} onChange={(q) => setQty(i, q)} label={l.product.name + ' soni'} dec={l.product.unit !== 'dona'} />
                 <button className="qb" aria-label="Ko'paytirish" onClick={() => setQty(i, l.qty + 1)}><Icon name="plus" size={16} /></button>
               </span>}
           <div className="num" style={{ minWidth: 84, textAlign: 'right', fontWeight: 700 }}>
@@ -299,7 +330,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
               </button>
             ))}
           </div>
-          <input className="fld num" placeholder="Boshqa summa" value={givenTxt} onChange={(e) => { setGivenTxt(e.target.value); setGiven(null) }} inputMode="numeric" />
+          <input className="fld num" data-scan="1" placeholder="Boshqa summa" value={givenTxt} onChange={(e) => { setGivenTxt(e.target.value); setGiven(null) }} inputMode="numeric" />
           {picked && <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', borderTop: '1px dashed var(--line2)', paddingTop: 8 }}>
             <span style={{ fontWeight: 600 }}>Qaytim</span>
             <span className="num" style={{ fontSize: 24, fontWeight: 800, color: g < total ? 'var(--red)' : 'var(--teal-d)' }}>{g < total ? 'Yetmaydi' : money(g - total) + " so'm"}</span>
@@ -340,7 +371,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
               {[3, 4, 6, 9, 12, 24].map((m) => <button key={m} className={months === m ? 'on' : ''} onClick={() => setMonths(m)}>{m}</button>)}
             </div>
           </div>
-          <label className="lb">Birinchi to'lov kuni<input className="fld" type="date" value={first} onChange={(e) => setFirst(e.target.value)} /></label>
+          <div className="lb">Birinchi to'lov kuni<DatePick label="Birinchi to'lov kuni" value={first} onChange={setFirst} /></div>
           <div className="inst-sum num">
             <div><span>Qoladi</span><b>{money(rest)} so'm</b></div>
             <div className="big"><span>Oyiga</span><b>{money(monthly)} so'm</b><small>{months} oy davomida, har oyning {Number(first.slice(8, 10))}-sanasida</small></div>
@@ -364,7 +395,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         </div>
       )}
       <button className="btn ok big wide" disabled={!lines.length || busy || stop} onClick={pay} style={{ justifyContent: 'space-between', padding: '0 20px' }}>
-        <span>{busy ? 'Saqlanmoqda…' : lines.length ? `${method === 'inst' ? "Bo'lib to'lashga sotish" : method === 'debt' ? 'Qarzga sotish' : 'Sotish'} · ${money(total)} so'm` : 'Sotish'}</span><kbd>F8</kbd>
+        <span>{busy ? <span className="b-spin"><i className="spin" />Saqlanmoqda…</span> : lines.length ? `${method === 'inst' ? "Bo'lib to'lashga sotish" : method === 'debt' ? 'Qarzga sotish' : 'Sotish'} · ${money(total)} so'm` : 'Sotish'}</span><kbd>F8</kbd>
       </button>
 
     </aside>
@@ -373,6 +404,22 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
 
 function addMonths(d: Date, n: number) { const x = new Date(d.getFullYear(), d.getMonth() + n, Math.min(d.getDate(), 28)); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}` }
 function dmy(s: string) { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}` }
+
+const hhmm = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+
+/** Savatdagi soni: bosilsa eskisi belgilanadi, ustidan yozasiz. Bo'sh qoldirilsa oldingi soni qaytadi */
+function QtyField({ value, onChange, label, dec }: { value: number; onChange: (q: number) => void; label: string; dec: boolean }) {
+  const [t, setT] = useState<string | null>(null), start = useRef(value)
+  function type(raw: string) {
+    const s = raw.replace(dec ? /[^\d.,]/g : /\D/g, ''); setT(s)
+    // Shu maydonda skanerlansa, kod soniga aylanib ketmaydi
+    const n = /^\d{6,}$/.test(s) ? start.current : parseNum(s)
+    if (n > 0) onChange(n)
+  }
+  return <input className="num q-in" data-scan="1" inputMode={dec ? 'decimal' : 'numeric'} aria-label={label} value={t ?? qty(value)}
+    onFocus={(e) => { start.current = value; e.currentTarget.select() }} onChange={(e) => type(e.target.value)} onBlur={() => setT(null)}
+    onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
+}
 
 // Chegirma tanlash qatori: foiz yoki summa
 function OffRow({ value, base, onChange, onClose, title }: { value: Off; base: number; onChange: (v: Off) => void; onClose: () => void; title: string }) {

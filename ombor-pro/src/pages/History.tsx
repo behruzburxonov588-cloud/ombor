@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useEffect, useMemo, useState } from 'react'
 import { api, errText } from '../lib/api'
 import type { ReceiptDoc, Sale } from '../lib/types'
@@ -6,6 +7,7 @@ import { PAY_NAME } from '../lib/pay'
 import { useShop } from '../session'
 import { Thumb } from '../components/Thumb'
 import { usePhotos } from '../lib/photos'
+import { DatePick } from '../components/DateField'
 import { Icon } from '../components/Icon'
 import { Stat } from '../components/Stat'
 import { Empty } from '../components/Empty'
@@ -65,8 +67,9 @@ export function History() {
   return (
     <>
       <div className="head">
-        <div><h1>Tarix</h1><div className="muted" style={{ marginTop: 4 }}>Har kuni nima sotildi va qanday yuk keldi</div></div>
-        <label className="lb hist-pick">Boshqa kun<input className="fld" type="date" max={today} value={day} onChange={(e) => e.target.value && setDay(e.target.value)} /></label>
+        <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
+        <div><h1>Kunlik tarix</h1><div className="muted" style={{ marginTop: 4 }}>Har kuni nima sotildi va qanday yuk keldi</div></div>
+        <div className="lb hist-pick">Boshqa kun<DatePick label="Boshqa kun" max={today} value={day} onChange={setDay} /></div>
       </div>
 
       <div className="day-strip" role="tablist" aria-label="Kunlar">

@@ -6,7 +6,7 @@ import { dateOf, formatPhone, initials, money, shopTypeName, SHOP_TYPES } from '
 import { deviceKey } from '../lib/device'
 import { useKind, setScaleOn } from '../lib/kind'
 import { useShop } from '../session'
-import { useScale, serialSupported } from '../lib/scale'
+import { connectScale, disconnectScale, serialSupported, useScale } from '../lib/scale'
 import { Icon } from '../components/Icon'
 import { beep, useScanner } from '../lib/scanner'
 import { RequestBox, reqText } from '../components/RequestBox'
@@ -46,7 +46,7 @@ export function Settings() {
   const daysLeft = Math.ceil((new Date(shop.paid_until + 'T23:59:59').getTime() - Date.now()) / 86400000)
   return (
     <>
-      <div className={'head' + (mOpen ? ' m-hide' : '')}><div><h1>Sozlamalar</h1><div className="sub">Do'kon, xodimlar, uskunalar va xizmatlar</div></div></div>
+      <div className={'head' + (mOpen ? ' m-hide' : '')}><Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link><div><h1>Sozlamalar</h1><div className="sub">Do'kon, xodimlar, uskunalar va xizmatlar</div></div></div>
       <div className={'set2' + (mOpen ? ' m-open' : '')}>
         <aside className="s2-nav" aria-label="Sozlamalar bo'limlari">
           <div className="s2-shop">
@@ -209,13 +209,11 @@ function StaffSec() {
 }
 
 function DevicesHw() {
-  const scale = useScale()
   const kind = useKind()
+  const scale = useScale(kind.scale)
   const { shop } = useShop()
-  const [startScale, setStartScale] = useState(localStorage.getItem('ombor-start-scale') === '1')
   const [baud, setBaud] = useState(localStorage.getItem('ombor-scale-baud') || '9600')
   const [scanned, setScanned] = useState<{ code: string; name: string | null; n: number } | null>(null)
-  const flag = (k: string, v: boolean) => localStorage.setItem(k, v ? '1' : '0')
   // Skanerni shu yerning o'zida sinash: kod o'qilsa darhol ko'rsatamiz
   useScanner(async (code) => {
     beep()
@@ -251,26 +249,22 @@ function DevicesHw() {
       <div className="hw-card">
         <div className="hw-h"><span className="hw-ic"><Icon name="scale" size={22} /></span><div><b>Tarozi</b><small>Kilolik tovar sotish uchun</small></div>{kind.scale && <span className={'tag ' + (scale.connected ? 'ok' : 'info')}>{scale.connected ? `Ulangan: ${scale.weight.toFixed(3)} kg` : 'Ulanmagan'}</span>}</div>
         <label className="sw-row">
-          <span className="sw"><input type="checkbox" checked={kind.scale} onChange={(e) => setScaleOn(shop.id, e.target.checked)} /><i /></span>
-          <span><b>Tarozi bilan ishlaymiz</b><small>Kilolik tovar sotmasangiz o'chiring. Shunda tarozi bilan bog'liq hamma joy yashiriladi.</small></span>
+          <span className="sw"><input type="checkbox" checked={kind.scale} onChange={(e) => { setScaleOn(shop.id, e.target.checked); if (!e.target.checked) disconnectScale() }} /><i /></span>
+          <span><b>Tarozi bilan ishlaymiz</b><small>Tarozingiz bo'lsa yoqing. Tarozisiz ham kilolab sotsa bo'ladi: kilosini o'zingiz yozasiz.</small></span>
         </label>
         {kind.scale && <>
           <ol className="hw-steps">
             <li><b>Tarozini kompyuterga ulang.</b> USB yoki COM (RS-232) simi bilan. Tarozi sozlamasida "kompyuterga uzatish" yoqilgan bo'lsin.</li>
             <li><b>Chrome yoki Edge'da "Ulash" ni bosing.</b> Ro'yxatdan tarozini tanlang. Og'irlik shu yerda ko'rinishi kerak.</li>
             <li><b>Raqamlar chiqmasa,</b> pastdagi tezlikni (baud) o'zgartirib, yana ulang. Ko'pincha 9600 to'g'ri keladi.</li>
-            <li><b>Sotish.</b> Savdo → Tarozi bo'limida tovarni qo'ying va tanlang, narx o'zi hisoblanadi. Tarozi bo'lmasa, kiloni qo'lda yozsangiz ham bo'ladi.</li>
+            <li><b>Sotish.</b> Tovarni taroziga qo'ying va Kassada shu tovarni bosing. Kilosi va narxi o'zi chiqadi.</li>
           </ol>
           <div className="row" style={{ alignItems: 'flex-end' }}>
             <div className="lb" style={{ width: 200 }}>Tezlik (baud)<Picker title="Tezlik (baud)" value={baud} onChange={setBaud} options={['2400', '4800', '9600', '19200'].map((b) => ({ value: b, label: b }))} /></div>
-            {serialSupported() ? !scale.connected && <button className="btn" style={{ minHeight: 48 }} onClick={() => { localStorage.setItem('ombor-scale-baud', baud); scale.connect(Number(baud)) }}><Icon name="scale" size={18} />Ulash</button>
+            {serialSupported() ? !scale.connected && <button className="btn" style={{ minHeight: 48 }} onClick={() => { localStorage.setItem('ombor-scale-baud', baud); void connectScale() }}><Icon name="scale" size={18} />Ulash</button>
               : <div className="banner" style={{ flex: 1 }}>Bu brauzer tarozini qo'llamaydi. Kompyuterda Chrome yoki Edge'ni oching.</div>}
           </div>
-          <label className="sw-row">
-            <span className="sw"><input type="checkbox" checked={startScale} onChange={(e) => { setStartScale(e.target.checked); flag('ombor-start-scale', e.target.checked) }} /><i /></span>
-            <span><b>Savdo Tarozi bo'limidan ochilsin</b><small>Asosan kilolik tovar sotsangiz qulay.</small></span>
-          </label>
-          {scale.error && <div className="banner err">Tarozi: {scale.error}</div>}
+          {scale.error && <div className="banner err">{scale.error}</div>}
         </>}
       </div>
     </section>

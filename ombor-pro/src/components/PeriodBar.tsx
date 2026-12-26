@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { DatePick } from './DateField'
 
 export type Per = 'today' | 'yesterday' | 'week' | 'month' | 'year' | 'custom'
 const PERS: [Per, string][] = [['today', 'Bugun'], ['yesterday', 'Kecha'], ['week', '7 kun'], ['month', 'Shu oy'], ['year', 'Shu yil'], ['custom', 'Boshqa sana']]
@@ -22,7 +23,7 @@ export function usePeriod(init: Per = 'today') {
   const bar = (
     <div className="per">
       <div className="seg-chips" role="group" aria-label="Davr">{PERS.map(([k, l]) => <button key={k} className={'chip' + (per === k ? ' on' : '')} aria-pressed={per === k} onClick={() => setPer(k)}>{l}</button>)}</div>
-      {per === 'custom' && <div className="per-own"><input className="fld num" type="date" aria-label="Boshlanish kuni" max={iso(new Date())} value={own.a} onChange={(e) => e.target.value && setOwn({ ...own, a: e.target.value })} /><span>–</span><input className="fld num" type="date" aria-label="Tugash kuni" max={iso(new Date())} value={own.b} onChange={(e) => e.target.value && setOwn({ ...own, b: e.target.value })} /></div>}
+      {per === 'custom' && <div className="per-own"><DatePick label="Boshlanish kuni" max={iso(new Date())} value={own.a} onChange={(a) => setOwn({ ...own, a })} /><span>–</span><DatePick label="Tugash kuni" max={iso(new Date())} value={own.b} onChange={(b) => setOwn({ ...own, b })} /></div>}
     </div>)
   return { per, ...v, bar }
 }

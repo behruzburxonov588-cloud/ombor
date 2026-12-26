@@ -71,7 +71,7 @@ export const dateOf = (iso: string) => {
 
 export const SHOP_TYPES: { id: string; name: string; hint: string }[] = [
   { id: 'kiyim', name: 'Kiyim va poyabzal', hint: "O'lcham va rang bilan" },
-  { id: 'oziq', name: 'Oziq-ovqat', hint: 'Tarozi, yaroqlilik muddati' },
+  { id: 'oziq', name: 'Oziq-ovqat', hint: 'Kilolab sotish, yaroqlilik muddati' },
   { id: 'xojalik', name: "Xo'jalik mollari", hint: 'Quti va dona' },
   { id: 'qurilish', name: 'Qurilish mollari', hint: 'Qop, m², metr, tonna' },
   { id: 'santexnika', name: 'Santexnika va elektr', hint: 'Metr va dona' },

@@ -51,7 +51,7 @@ export function Login() {
           ? <>Akkauntingiz yo'qmi? <button type="button" onClick={sw('up')}>Ro'yxatdan o'ting</button></>
           : <>Sotuvchi bo'lsangiz, ro'yxatdan o'tgach do'kon egasiga raqamingizni ayting. U sizni do'konga qo'shadi.</>}</p>
       </div>
-      <div className="lg3-foot">Kassa · Ombor · Tarozi · Qarz daftar · Foyda</div>
+      <div className="lg3-foot">Kassa · Ombor · Qarz daftar · Foyda</div>
     </div>
   )
 }

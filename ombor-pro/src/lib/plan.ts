@@ -5,7 +5,7 @@ export interface Version { n: number; short: string; name: string; desc: string;
 export const VERSIONS: Version[] = [
   {
     n: 1, short: 'Asosiy', name: '1-versiya · Asosiy', desc: "Kichik va o'rta do'kon uchun hamma kerakli narsa",
-    items: ['Kassa: skaner, tarozi, naqd / karta / qarz, chek', 'Tovar qabul, kirimlar, tovar tarixi', 'Etiketka va shtrix-kod chop etish', "Qarzlar daftari, muddatli to'lov", 'Foyda, xarajatlar va tahlil', '3 ta qurilma'],
+    items: ['Kassa: skaner, naqd / karta / qarz, chek', 'Tovar qabul, kirimlar, tovar tarixi', 'Etiketka va shtrix-kod chop etish', "Qarzlar daftari, muddatli to'lov", 'Foyda, xarajatlar va tahlil', '3 ta qurilma'],
   },
   {
     n: 2, short: 'Biznes', name: '2-versiya · Biznes', desc: "Xaridori ko'p do'kon uchun",

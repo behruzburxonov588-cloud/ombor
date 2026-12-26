@@ -5,7 +5,6 @@ import { Icon } from './Icon'
 import { useShop } from '../session'
 import { api } from '../lib/api'
 import { USD_TYPES } from '../lib/usd'
-import { useKind } from '../lib/kind'
 import { loadDebts } from '../lib/debt'
 import { aiOn, tashkentToday } from '../lib/plan'
 import { AiButton } from '../v2/Ai'
@@ -15,7 +14,7 @@ import { FxPopup, FxRow } from './FxPopup'
 
 export function Layout({ children }: { children: ReactNode }) {
   const { shop, role, reload } = useShop()
-  const loc = useLocation(), kind = useKind()
+  const loc = useLocation()
   const [low, setLow] = useState(0)
   useEffect(() => {
     api.products(shop.id).then((ps) => setLow(ps.filter((p) => p.stock <= p.min_stock).length)).catch(() => {})
@@ -36,8 +35,7 @@ export function Layout({ children }: { children: ReactNode }) {
     window.addEventListener('ombor-sold', f); return () => { window.clearInterval(t); window.removeEventListener('ombor-sold', f) }
   }, [shop.id])
   const p = loc.pathname, at = p === '/' ? 0 : p.startsWith('/mahsulotlar') ? 1 : p.startsWith('/savdo') ? 2 : p.startsWith('/qarzlar') ? 3 : 4
-  const kassa = kind.scale && localStorage.getItem('ombor-start-scale') === '1' ? '/savdo/tarozi' : '/savdo'
-  const NAV: [string, string, string, number?][] = [['/', 'home', 'Asosiy'], ['/mahsulotlar', 'box', 'Ombor', low], [kassa, 'register', 'Kassa'], ['/qarzlar', 'handcoin', 'Qarzlar', late], ['/menyu', 'menu', 'Menyu']]
+  const NAV: [string, string, string, number?][] = [['/', 'home', 'Asosiy'], ['/mahsulotlar', 'box', 'Ombor', low], ['/savdo', 'register', 'Kassa'], ['/qarzlar', 'handcoin', 'Qarzlar', late], ['/menyu', 'menu', 'Menyu']]
   const expired = shop.blocked || shop.paid_until < tashkentToday()
   return (
     <div className="app">

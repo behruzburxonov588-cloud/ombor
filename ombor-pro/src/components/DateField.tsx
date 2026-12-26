@@ -12,6 +12,16 @@ function toIso(t: string): string {
 }
 const dots = (d: string) => [d.slice(0, 2), d.slice(2, 4), d.slice(4, 8)].filter(Boolean).join('.')
 
+/** Faqat to'g'ri sana qaytaradi. Chala yozilsa, chiqib ketganda oldingi sana qaytadi: ko'ringan sana = ishlatilgan sana */
+export function DatePick({ value, onChange, label, min, max, empty }: { value: string; onChange: (v: string) => void; label: string; min?: string; max?: string; empty?: boolean }) {
+  const [st, setSt] = useState({ p: value, v: value }), now = useRef(value)
+  if (value !== st.p) { setSt({ p: value, v: value }); now.current = value }
+  const good = (v: string) => v ? v !== BAD_DATE && (!min || v >= min) && (!max || v <= max) : !!empty
+  return <span className="dt-w" onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget) && !good(now.current)) { now.current = value; setSt({ p: value, v: value }) } }}>
+    <DateField label={label} value={st.v} onChange={(v) => { now.current = v; setSt((s) => ({ ...s, v })); if (good(v) && v !== value) onChange(v) }} />
+  </span>
+}
+
 /** Sana har doim kun.oy.yil ko'rinishida, brauzer tiliga bog'liq emas. Qiymat: yyyy-mm-dd, '' yoki BAD_DATE */
 export function DateField({ value, onChange, label }: { value: string; onChange: (v: string) => void; label: string }) {
   const [st, setSt] = useState({ v: value, t: show(value) }), [left, setLeft] = useState(false), cal = useRef<HTMLInputElement>(null)
