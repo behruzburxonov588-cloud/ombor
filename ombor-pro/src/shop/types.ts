@@ -85,6 +85,10 @@ export interface ShopApi {
   sendCode(phone: string): Promise<void>
   verify(phone: string, code: string): Promise<void>
   signOut(): Promise<void>
+  /** Hisobni boshqa telefonda ochadigan kalit. fresh: eskisi bekor bo'ladi, boshqa qurilmalar chiqadi. null: bu hisobda kerak emas */
+  myKey(fresh?: boolean): Promise<string | null>
+  /** Shaxsiy havola bilan kirish. 'other': bu yerda boshqa hisob ochiq, avval so'rash kerak */
+  useKey(key: string, sure?: boolean): Promise<'ok' | 'same' | 'other'>
   me(slug: string): Promise<MeState>
   saveMe(slug: string, d: MeForm): Promise<MeState>
   /** Profil va yozishma o'chadi, to'lov cheklari qoladi */

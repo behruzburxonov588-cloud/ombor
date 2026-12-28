@@ -206,3 +206,5 @@ label.btn { cursor: pointer } label.btn:focus-within { outline: 3px solid color-
 @keyframes flF { from { opacity: 0 } } @keyframes flU { from { transform: translateY(40px); opacity: 0 } }
 @media (min-width: 720px) { .fl-w { place-items: center } .fl-w > div { border-radius: 24px } }
 @media (prefers-reduced-motion: reduce) { .fl-w, .fl-w > div { animation: none } }
+.kalit { display: grid; gap: 14px; justify-items: center; text-align: center } .kalit-q { width: min(232px, 70vw); aspect-ratio: 1; border-radius: 20px; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08); padding: 6px } .kalit-q svg { display: block; width: 100%; height: 100% } .kalit .hint { max-width: 44ch }
+.kalit-c { display: grid; gap: 10px; justify-items: start }

@@ -33,7 +33,7 @@ export function StoreProvider({ api, slug, data, err, reload, children }: { api:
   // Aloqa uzilgani uchun kirgan mijoz mehmonga aylanib qolmaydi: javob kelguncha qayta so'raladi
   useEffect(() => {
     let on = true, t = 0
-    const ask = () => { clearTimeout(t); api.me(slug).then((m) => { if (!on) return; removeEventListener('online', ask); setMe(m); if (m.me) loadOrders().catch(() => {}) }).catch((e) => { if (!on) return; if (lost(e)) t = window.setTimeout(ask, 4000); else setMe({ phone: null, me: null }) }) }
+    const ask = () => { clearTimeout(t); api.me(slug).then((m) => { if (!on) return; removeEventListener('online', ask); setMe(m); if (m.me) { loadOrders().catch(() => {}); if (needLogin) void reload() } }).catch((e) => { if (!on) return; if (lost(e)) t = window.setTimeout(ask, 4000); else setMe({ phone: null, me: null }) }) }
     ask(); addEventListener('online', ask)
     return () => { on = false; clearTimeout(t); removeEventListener('online', ask) }
   }, [api, slug, loadOrders])

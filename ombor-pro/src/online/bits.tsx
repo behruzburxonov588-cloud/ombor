@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import qrcode from 'qrcode-generator'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
+import { make, Qr } from '../components/Qr'
 import { useToast } from '../components/Toast'
 import { SHOP_URL } from '../config'
 import { shopUrl } from '../shop/shared'
@@ -19,11 +19,6 @@ export function PhoneFrame({ src, title }: { src: string; title: string }) {
   return <div className="on-ph"><div ref={box}>{!ok && <div className="skel" />}<iframe src={src} title={title} loading="lazy" style={{ transform: `scale(${k})` }} onLoad={() => setOk(true)} /></div></div>
 }
 
-const make = (url: string) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q }
-export function Qr({ url, label = "Do'kon havolasi QR kodi" }: { url: string; label?: string }) {
-  const d = useMemo(() => { const q = make(url), n = q.getModuleCount(); let s = ''; for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (q.isDark(r, c)) s += `M${c + 4} ${r + 4}h1v1h-1z`; return { s, n: n + 8 } }, [url])
-  return <svg className="on-qr" viewBox={`0 0 ${d.n} ${d.n}`} role="img" aria-label={label} shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" /><path d={d.s} fill="#111" /></svg>
-}
 /** Chop etish va ulashish uchun rasm: QR, do'kon nomi va havola */
 function qrPng(s: OwnStore): Promise<Blob | null> {
   const url = shopUrl(s.slug), q = make(url), n = q.getModuleCount(), W = 1200, cell = Math.floor(1000 / n), side = cell * n, x0 = (W - side) / 2, c = document.createElement('canvas'); c.width = W; c.height = 1480

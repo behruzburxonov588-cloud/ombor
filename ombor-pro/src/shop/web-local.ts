@@ -163,6 +163,7 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
     async sendCode() {},
     async verify() {},
     async signOut() { c.box.removeItem(ME) },
+    async myKey() { return null }, async useKey() { return 'same' as const },
     async me(slug) { return meOf(slug) },
     async saveMe(slug, d: MeForm) {
       const u = who(), s = bySlug(slug); if (!u) throw new Error('Avval telefon raqamingizni yozing'); if (!s) throw new Error("Do'kon topilmadi")

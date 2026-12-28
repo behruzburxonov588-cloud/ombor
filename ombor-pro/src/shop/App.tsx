@@ -19,6 +19,7 @@ import { Profile } from './Profile'
 import { Login } from './Login'
 import { Chat } from './Chat'
 import { BranchPick } from './Branch'
+import { KeyIn } from './KeyIn'
 
 export function Off({ title, text, logo, children }: { title: string; text?: string; logo?: ReactNode; children?: ReactNode }) {
   return <main className="off-page">{logo ?? <span className="off-ic"><Icon name="bag" size={40} stroke={1.600} /></span>}<h1>{title}</h1>{text && <p>{text}</p>}{children}</main>
@@ -110,6 +111,7 @@ function Shell() {
         <Route path="*" element={<Navigate to={`/shop/${s.slug}`} replace />} />
       </Routes></main>}
     {!gate && <Dock />}
+    <KeyIn />
     {s.login && <Login why={s.login.why} onEnd={s.login.end} />}
     <div className="notes" role="status" aria-live="polite">{s.note?.text && <div key={s.note.id} className={'note' + (s.note.bad ? ' bad' : '')}><span>{s.note.text}</span>{s.note.act && <button onClick={() => { const a = s.note!.act!; a.run(); if (a.quiet) s.say('') ; else s.say('Qaytarildi') }}>{s.note.act.label}</button>}</div>}</div>
   </div>

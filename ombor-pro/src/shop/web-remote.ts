@@ -3,6 +3,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import type { OwnerWeb, ShopApi } from './types'
 import { phoneDigits } from '../lib/format'
 import { steady } from '../lib/net'
+import { cred, idOf, localKey, makeKey, moveOld, readKey, valid, writeKey } from './hisob'
 
 const caller = (sb: SupabaseClient) => async <T,>(fn: string, args: Record<string, unknown> = {}): Promise<T> => { const r = await sb.rpc(fn, args); if (r.error) throw new Error(r.error.message); return r.data as T }
 // Rasm havolasi 1 soat ishlaydi, shu vaqtda qayta so'ralmaydi
@@ -30,25 +31,55 @@ export function ownerRemote(sb: SupabaseClient): OwnerWeb {
 /** Mijozning kirishi do'kon panelidan alohida saqlanadi: bir brauzerda ikkalasi aralashmaydi */
 export function shopRemote(url: string, key: string): ShopApi {
   const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true, storageKey: 'ombor-xaridor' }, global: { fetch: steady } }), go = caller(sb)
-  const uid = async () => { const { data } = await sb.auth.getSession(); if (!data.session) throw new Error('Avval telefon raqamingizni yozing'); return data.session.user.id }
-  const inn = async () => !!(await sb.auth.getSession()).data.session
+  const now = async () => { const { data, error } = await sb.auth.getSession(); if (!data.session && error?.name === 'AuthRetryableFetchError') throw new Error('network'); return data.session }
+  const signIn = async (k: string) => { const r = await sb.auth.signInWithPassword(cred(k)); if (!r.error) return true; if (r.error.status === 400) return false; throw new Error(r.error.name === 'AuthRetryableFetchError' ? 'network' : r.error.message) }
+  /** Kirgan hisobning zaxira kaliti. Eski hisoblarda yo'q, bir marta yaratiladi. SMS bilan kirganlarga kerak emas */
+  const keyOf = async (fresh?: boolean) => {
+    const make = async () => {
+      const id = idOf((await now())?.user.email); if (!id) return null
+      const k = fresh ? null : await readKey(); if (k?.startsWith(id + '.')) return k
+      const n = makeKey(id), r = await sb.auth.updateUser({ password: n.split('.')[1] }); if (r.error) throw new Error(r.error.message)
+      return n
+    }
+    const run = async () => { const k = await make(); if (k) await writeKey(k); return k }
+    return navigator.locks ? navigator.locks.request('ombor-kalit', run) : run()
+  }
+  // Kirish yo'qolgan bo'lsa, mijozdan so'ramasdan qaytariladi: avval eski manzildan, keyin zaxira kalit bilan
+  const restore = async () => {
+    if (!(await now()) && !(await moveOld())) { const k = await readKey(); if (!k) return; if (!(await signIn(k))) { await writeKey(null); return } }
+    void keyOf().catch(() => {})
+  }
+  let ready: Promise<void> | null = null
+  const once = () => (ready ??= restore().catch((e) => { ready = null; throw e }))
+  const sess = async () => { await once(); const s = await now(); if (s || !localKey()) return s; ready = null; await once(); return now() }
+  const uid = async () => { const s = await sess(); if (!s) throw new Error('Avval telefon raqamingizni yozing'); return s.user.id }
+  const inn = async () => !!(await sess())
   let sms: Promise<boolean> | null = null
   return {
     demo: false,
     sms: () => (sms ??= steady(url + '/auth/v1/settings', { headers: { apikey: key } }).then((r) => r.json()).then((s) => !!s?.external?.phone).catch(() => { sms = null; return false })),
     // Telefon raqami hisobga kalit emas: birovning raqamini yozgan odam uning buyurtmalariga kira olmaydi. Kirish shu brauzerda saqlanadi
     async enter() {
-      if ((await sb.auth.getSession()).data.session) return
-      const r = await sb.auth.signUp({ email: `x-${crypto.randomUUID()}@xaridor.ombor.pro`, password: crypto.randomUUID() + crypto.randomUUID().toUpperCase().slice(0, 20) })
+      if (await sess()) return
+      const k = makeKey(), r = await sb.auth.signUp(cred(k))
       if (r.error) throw new Error(r.error.message); if (!r.data.session) throw new Error("Hozir kirib bo'lmadi. Do'konga qo'ng'iroq qiling")
+      await writeKey(k)
     },
     branches: (slug) => go('web_branches', { p_slug: slug }),
     store: (slug) => go('web_store', { p_slug: slug }), catalog: (slug) => go('web_catalog', { p_slug: slug }), visit: (slug, k) => go('web_visit', { p_slug: slug, p_key: k }),
     quote: (slug, items, d) => go('web_quote', { p_slug: slug, p_items: items, p_data: d }),
     async sendCode(phone) { const r = await sb.auth.signInWithOtp({ phone: '+' + phoneDigits(phone) }); if (r.error) throw new Error(r.error.message) },
     async verify(phone, code) { const r = await sb.auth.verifyOtp({ phone: '+' + phoneDigits(phone), token: code.trim(), type: 'sms' }); if (r.error) throw new Error(r.error.message) },
-    async signOut() { await sb.auth.signOut({ scope: 'local' }) },
-    async me(slug) { const { data } = await sb.auth.getSession(); return data.session ? go('web_me', { p_slug: slug }) : { phone: null, me: null } },
+    async signOut() { await writeKey(null); await sb.auth.signOut({ scope: 'local' }) },
+    myKey: (fresh) => keyOf(fresh),
+    async useKey(k, sure) {
+      if (!valid(k)) throw new Error("Havola to'liq emas. Uni qaytadan nusxalang")
+      const s = await sess(); if (s && k.startsWith(idOf(s.user.email) + '.')) return 'same'
+      if (s && !sure) return 'other'
+      if (!(await signIn(k))) throw new Error('Bu havola bekor qilingan. Hisobingiz ochiq telefondan yangisini oling')
+      await writeKey(k); return 'ok'
+    },
+    async me(slug) { return (await inn()) ? go('web_me', { p_slug: slug }) : { phone: null, me: null } },
     saveMe: (slug, d) => go('web_me_save', { p_slug: slug, p_data: d.phone ? { ...d, phone: '+' + phoneDigits(d.phone) } : d }), async deleteMe(slug) { const l = await go<string[] | null>('web_me_delete', { p_slug: slug }); if (l?.length) await sb.storage.from('chat-photos').remove(l).catch(() => {}) },
     async uploadPhoto(store, b) { const path = `${store}/${await uid()}/${crypto.randomUUID()}.jpg`, r = await sb.storage.from('customer-photos').upload(path, b, { contentType: 'image/jpeg' }); if (r.error) throw new Error(r.error.message); return path },
     photo: signer(sb, 'customer-photos'), async removePhoto(path) { await sb.storage.from('customer-photos').remove([path]) },
