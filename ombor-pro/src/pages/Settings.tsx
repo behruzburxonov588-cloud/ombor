@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { api, errText } from '../lib/api'
-import type { Device, Member, PayInfo, ShopRequest } from '../lib/types'
-import { dateOf, formatPhone, initials, money, shopTypeName, SHOP_TYPES } from '../lib/format'
+import type { Device, PayInfo, ShopRequest } from '../lib/types'
+import { dateOf, initials, money, shopTypeName, SHOP_TYPES } from '../lib/format'
 import { deviceKey } from '../lib/device'
 import { useKind, setScaleOn } from '../lib/kind'
 import { useShop } from '../session'
 import { connectScale, disconnectScale, serialSupported, useScale } from '../lib/scale'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { beep, useScanner } from '../lib/scanner'
 import { RequestBox, reqText } from '../components/RequestBox'
 import { versionOf, v2On, aiDaysLeft, tashkentToday, trialDay, AI_PRICE } from '../lib/plan'
@@ -19,20 +20,19 @@ import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
 import { THEMES, getTheme, setTheme, type ThemeId } from '../lib/theme'
 
-const SEC_IC: Record<string, string> = { 'AI yordamchi': 'spark', Telegram: 'send', "Do'kon": 'box', Xodimlar: 'users', Uskunalar: 'printer', "Ko'rinish": 'image', 'Tarif va qurilmalar': 'device' }
-const SEC_SUB: Record<string, string> = { "Do'kon": "Nomi, turi, chek yozuvi", Xodimlar: "Sotuvchilarni qo'shish", Uskunalar: 'Skaner, chek, tarozi', Telegram: 'Hisobot va xabarlar', 'AI yordamchi': 'Muddat va narx', "Ko'rinish": 'Rang va mavzu', 'Tarif va qurilmalar': 'Versiya, muddat, qurilmalar' }
+const SEC_IC: Record<string, string> = { 'AI yordamchi': 'spark', Telegram: 'send', "Do'kon": 'box', Uskunalar: 'printer', "Ko'rinish": 'image', 'Tarif va qurilmalar': 'device' }
+const SEC_SUB: Record<string, string> = { "Do'kon": "Nomi, turi, chek yozuvi", Uskunalar: 'Skaner, chek, tarozi', Telegram: 'Hisobot va xabarlar', 'AI yordamchi': 'Muddat va narx', "Ko'rinish": 'Rang va mavzu', 'Tarif va qurilmalar': 'Versiya, muddat, qurilmalar' }
 const SEC_DESC: Record<string, string> = {
   "Do'kon": "Bu ma'lumotlar chekda va hisobotlarda ko'rinadi.",
-  Xodimlar: "Sotuvchilarni qo'shing yoki vaqtincha bloklang. Sotuvchi foyda va sozlamalarni ko'rmaydi.",
   Uskunalar: 'Shtrix-kod skaneri, chek printeri va tarozini ulash.',
   Telegram: "Hisobot va ogohlantirishlar Telegram'ga keladi.",
   'AI yordamchi': "Savdo, qoldiq va qarzlar haqida savollarga javob beradigan yordamchi.",
   "Ko'rinish": "Dastur rangini o'zingizga moslang.",
   'Tarif va qurilmalar': 'Versiya, muddat va ulangan qurilmalar.',
 }
-const SECS = ["Do'kon", 'Xodimlar', 'Uskunalar', "Ko'rinish", 'AI yordamchi', 'Telegram', 'Tarif va qurilmalar'] as const
+const SECS = ["Do'kon", 'Uskunalar', "Ko'rinish", 'AI yordamchi', 'Telegram', 'Tarif va qurilmalar'] as const
 type Sec = (typeof SECS)[number]
-const GROUPS: [string, Sec[]][] = [["Do'kon", ["Do'kon", 'Xodimlar']], ['Kassa', ['Uskunalar', "Ko'rinish"]], ['Xizmatlar', ['AI yordamchi', 'Telegram', 'Tarif va qurilmalar']]]
+const GROUPS: [string, Sec[]][] = [["Do'kon", ["Do'kon"]], ['Kassa', ['Uskunalar', "Ko'rinish"]], ['Xizmatlar', ['AI yordamchi', 'Telegram', 'Tarif va qurilmalar']]]
 
 export function Settings() {
   const { shop, role } = useShop()
@@ -46,7 +46,7 @@ export function Settings() {
   const daysLeft = Math.ceil((new Date(shop.paid_until + 'T23:59:59').getTime() - Date.now()) / 86400000)
   return (
     <>
-      <div className={'head' + (mOpen ? ' m-hide' : '')}><Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link><div><h1>Sozlamalar</h1><div className="sub">Do'kon, xodimlar, uskunalar va xizmatlar</div></div></div>
+      <div className={'head' + (mOpen ? ' m-hide' : '')}><Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link><div><h1>Sozlamalar</h1><div className="sub">Do'kon, uskunalar va xizmatlar</div></div></div>
       <div className={'set2' + (mOpen ? ' m-open' : '')}>
         <aside className="s2-nav" aria-label="Sozlamalar bo'limlari">
           <div className="s2-shop">
@@ -76,7 +76,6 @@ export function Settings() {
             <div><h2>{sec}</h2><p>{SEC_DESC[sec]}</p></div>
           </div>
           {sec === "Do'kon" && <ShopSec />}
-          {sec === 'Xodimlar' && <StaffSec />}
           {sec === 'Uskunalar' && <DevicesHw />}
           {sec === 'Telegram' && <TelegramSec />}
           {sec === 'AI yordamchi' && <AiSec />}
@@ -164,50 +163,6 @@ function AiSec() {
   </>)
 }
 
-function StaffSec() {
-  const { shop, user } = useShop()
-  const toast = useToast()
-  const [list, setList] = useState<Member[]>([])
-  const [phone, setPhone] = useState('+998 ')
-  const load = () => api.members(shop.id).then(setList).catch((e) => toast(errText(e), 'err'))
-  useEffect(() => { load() }, [shop.id])
-  async function add(e: React.FormEvent) {
-    e.preventDefault()
-    try { const n = await api.addSeller(shop.id, phone); toast(`${n} sotuvchi sifatida qo'shildi`); setPhone('+998 '); load() } catch (e) { toast(errText(e), 'err') }
-  }
-  async function toggle(m: Member) {
-    try { await api.setMemberActive(shop.id, m.user_id, !m.active); load() } catch (e) { toast(errText(e), 'err') }
-  }
-  return (
-    <section className="card" style={{ overflow: 'hidden' }}>
-      <div className="pad" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <h2>Xodimlar</h2>
-        <form className="row" onSubmit={add}>
-          <label className="lb" style={{ flex: '1 1 220px' }}>Sotuvchining telefon raqami<input className="fld num" value={phone} onChange={(e) => setPhone(e.target.value)} /></label>
-          <button className="btn"><Icon name="plus" size={18} />Sotuvchi qo'shish</button>
-        </form>
-        <div className="muted" style={{ fontSize: 13 }}>Sotuvchi avval saytda o'z telefon raqami bilan ro'yxatdan o'tadi, keyin siz uni shu yerda qo'shasiz. Sotuvchi kirim narxi va sozlamalarni ko'rmaydi.</div>
-      </div>
-      <div className="scroll-x">
-        <table className="tbl stack">
-          <thead><tr><th>Ism</th><th>Telefon</th><th>Rol</th><th>Holat</th><th /></tr></thead>
-          <tbody>
-            {list.map((m) => (
-              <tr key={m.user_id}>
-                <td className="c-main"><b>{m.full_name ?? '—'}</b></td>
-                <td className="num" data-l="tel">{formatPhone(m.phone)}</td>
-                <td><span className={'tag ' + (m.role === 'owner' ? 'info' : 'warn')}>{m.role === 'owner' ? 'Ega' : 'Sotuvchi'}</span></td>
-                <td><span className={'tag ' + (m.active ? 'ok' : 'bad')}>{m.active ? 'Faol' : 'Bloklangan'}</span></td>
-                <td style={{ textAlign: 'right' }}>{m.user_id !== user.id && <button className="btn ghost" style={{ minHeight: 36 }} onClick={() => toggle(m)}>{m.active ? 'Bloklash' : 'Faollashtirish'}</button>}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
 function DevicesHw() {
   const kind = useKind()
   const scale = useScale(kind.scale)
@@ -284,7 +239,7 @@ function PlanSec() {
   const mine = deviceKey()
   async function remove(d: Device) {
     if (d.device_key === mine) return toast("Hozirgi qurilmani o'chirib bo'lmaydi", 'err')
-    if (!confirm(`"${d.name ?? 'Qurilma'}" o'chirilsinmi?`)) return
+    if (!await ask({ title: `"${d.name ?? 'Qurilma'}" uzilsinmi?`, text: 'Bu qurilma qayta kirganda yana ro\'yxatga olinadi.', ok: 'Uzish', danger: true })) return
     try { await api.removeDevice(d.id); toast("Qurilma o'chirildi"); load() } catch (e) { toast(errText(e), 'err') }
   }
   const active = !shop.blocked && shop.paid_until >= tashkentToday()

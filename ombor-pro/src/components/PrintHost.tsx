@@ -22,7 +22,7 @@ export function PrintHost() {
     {n.t === 'setup' ? <button onClick={setup}>Sozlash</button> : <button onClick={() => { close(); n.retry() }}>Qayta</button>}<button onClick={close} aria-label="Yopish"><Icon name="x" size={16} /></button></div>
   const phone = !/Windows/i.test(navigator.userAgent)
   return (
-    <div className="modal-wrap" onClick={close}>
+    <div className="modal-wrap pr-wrap" onClick={close}>
       <div className="modal pr-dlg" role="alertdialog" aria-label="Chop etish" onClick={(e) => e.stopPropagation()}>
         <span className={'pr-dic ' + (n.t === 'setup' ? 'warn' : 'bad')}><Icon name="printer" size={28} /></span>
         <h2>{n.text}</h2>

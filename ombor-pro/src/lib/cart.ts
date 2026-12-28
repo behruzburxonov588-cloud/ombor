@@ -3,12 +3,20 @@ import type { CartLine, CustomerStat, Off } from './types'
 
 // Bitta umumiy savat: sahifa almashsa ham joyida turadi.
 // Kilolik va donalik tovarlar aralash bitta chekda sotiladi. Sahifa yangilansa ham saqlanadi.
-const KEY = 'ombor-savat'
-let lines: CartLine[] = (() => { try { return JSON.parse(sessionStorage.getItem(KEY) || '[]') } catch { return [] } })()
+// Har filialning savati alohida: filial almashsa, tovar boshqa filial nomidan sotilib ketmaydi, qaytilganda joyida turadi.
+let KEY = ''
+let lines: CartLine[] = []
 const subs = new Set<() => void>()
 function set(next: CartLine[]) {
   lines = next
-  try { sessionStorage.setItem(KEY, JSON.stringify(next)) } catch { /* xotira to'lsa ham ishlayveradi */ }
+  if (KEY) try { sessionStorage.setItem(KEY, JSON.stringify(next)) } catch { /* xotira to'lsa ham ishlayveradi */ }
+  subs.forEach((f) => f())
+}
+/** Savatni shu filialnikiga almashtiradi */
+export function cartFor(shopId: string) {
+  const k = 'ombor-savat-' + shopId; if (k === KEY) return
+  KEY = k
+  try { const old = sessionStorage.getItem('ombor-savat'); if (old) { sessionStorage.setItem(k, old); sessionStorage.removeItem('ombor-savat') } const v = JSON.parse(sessionStorage.getItem(k) || '[]'); lines = Array.isArray(v) ? v : [] } catch { lines = [] }
   subs.forEach((f) => f())
 }
 const subscribe = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
@@ -41,6 +49,12 @@ export function useHeld(shopId: string) {
   const change = (f: (l: Held[]) => Held[]) => { localStorage.setItem(heldKey(shopId), JSON.stringify(f(readHeld(shopId)))); heldSubs.forEach((x) => x()) }
   return [list, change, () => readHeld(shopId)] as const
 }
+
+/** Savatda shu tovardan jami nechta bor (kilolik tovar bir necha qatorda bo'lishi mumkin) */
+export const inLines = (l: CartLine[], id: string) => r3(l.reduce((a, x) => a + (x.product.id === id ? x.qty : 0), 0))
+/** Hozirgi savat: skaner juda tez o'qiganda ham eskirmagan holati kerak */
+export const cartNow = () => lines
+export const r3 = (n: number) => Math.round(n * 1000) / 1000
 
 /** Qator summasi: bazadagi kabi aniq yaxlitlanadi (kilolik tovarda 0,001 gacha) */
 export const lineSum = (l: Pick<CartLine, 'qty' | 'price'>) => Math.round((Math.round(l.qty * 1000) * l.price) / 1000)

@@ -8,11 +8,14 @@ import { getProfile } from '../lib/printer'
 import type { Debtor } from '../lib/debt'
 
 export interface ReceiptPlan { down: number; downMethod?: 'cash' | 'card'; months: number; monthly: number; first: string }
-const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
+export const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 const r = (a: string, b: string, cls = '') => `<div class="r ${cls}"><span>${esc(a)}</span><span>${esc(b)}</span></div>`
 
+export const row = r
 export function receiptHtml(sale: Sale, shop: Shop, plan?: ReceiptPlan) {
-  const count = sale.items.length, pays = paysOf(sale), list = sale.items.reduce((a, i) => a + Math.max(lineSum(i), i.total), 0)
+  // Qisman qaytgan chekda faqat mijozda qolgan tovarlar, qaytgani pastda alohida turadi
+  const items = sale.items.filter((i) => i.qty > 0), backs = (sale.returns ?? []).flatMap((x) => x.items)
+  const count = items.length, pays = paysOf(sale), list = items.reduce((a, i) => a + Math.max(lineSum(i), i.total), 0)
   const bonus = sale.bonus_used ?? 0, off = sale.discount ?? 0
   const given = sale.pay_method === 'cash' && sale.given != null && sale.given > sale.total ? sale.given : null
   return [
@@ -20,11 +23,13 @@ export function receiptHtml(sale: Sale, shop: Shop, plan?: ReceiptPlan) {
     shop.address ? `<div class="rc-opt">${esc(shop.address)}</div>` : '',
     shop.phone ? `<div class="rc-ext">Tel: ${esc(shop.phone)}</div>` : '',
     `</div>`,
-    `<div class="rc-meta">`, r(`Chek № ${sale.number}`, `${dateOf(sale.created_at)}  ${timeOf(sale.created_at)}`),
+    `<div class="rc-meta">`, r(sale.number ? `Chek № ${sale.number}` : 'Internetsiz savdo', `${dateOf(sale.created_at)}  ${timeOf(sale.created_at)}`),
     sale.seller_name ? r('Kassir', sale.seller_name, 'rc-opt') : '', `</div>`,
+    sale.returned_at ? r('CHEK QAYTARILGAN', dateOf(sale.returned_at), 'b') : '',
     `<div class="rc-items">`,
-    ...sale.items.map((i, n) => `<div class="rc-item"><div class="rc-nm">${n + 1}. ${esc(i.name)}</div>` + r(`${qty(i.qty, i.unit)} × ${money(i.price)}`, money(Math.max(lineSum(i), i.total))) + `</div>`),
+    ...items.map((i, n) => `<div class="rc-item"><div class="rc-nm">${n + 1}. ${esc(i.name)}</div>` + r(`${qty(i.qty, i.unit)} × ${money(i.price)}`, money(Math.max(lineSum(i), i.total))) + `</div>`),
     `</div>`,
+    ...backs.map((i) => r(`Qaytdi: ${i.name}, ${qty(i.qty, i.unit)}`, '−' + money(i.total))),
     r(`Tovarlar: ${count} ta`, '', 'rc-opt'),
     off || bonus ? r('Summa', money(list)) : '', off ? r('Chegirma', '−' + money(off), 'b') : '', bonus ? r('Bonusdan', '−' + money(bonus), 'b') : '',
     `<div class="rc-total"><span>JAMI</span><span>${money(sale.total)} so'm</span></div>`,
@@ -38,7 +43,7 @@ export function receiptHtml(sale: Sale, shop: Shop, plan?: ReceiptPlan) {
     sale.debt_after != null && pays.debt > 0 && sale.debt_after !== pays.debt ? r('Jami qarzi', money(sale.debt_after) + " so'm", 'b') : '',
     sale.bonus_earned ? r('Yangi bonus', '+' + money(sale.bonus_earned)) : '',
     `<div class="rc-foot">${esc(shop.receipt_footer || 'Xaridingiz uchun rahmat!')}</div>`,
-    `<div class="rc-bc">${barcodeSvg('CHK' + sale.number, 34)}</div>`,
+    sale.number ? `<div class="rc-bc">${barcodeSvg('CHK' + sale.number, 34)}</div>` : '',
     `<div class="rc-by">Ombor Pro</div>`,
   ].join('')
 }
@@ -67,7 +72,7 @@ export function debtHtml(d: Debtor, shop: Shop, supplier = false) {
 export const printDebt = (d: Debtor, shop: Shop, supplier = false) => printReceipt(debtHtml(d, shop, supplier), 'Qarz hisobi: ' + d.c.name)
 
 /** Bitta bosish = printerdan bitta chek */
-export const printSale = (sale: Sale, shop: Shop, plan?: ReceiptPlan, auto = false) => printReceipt(receiptHtml(sale, shop, plan), 'Chek #' + sale.number, { auto })
+export const printSale = (sale: Sale, shop: Shop, plan?: ReceiptPlan, auto = false) => printReceipt(receiptHtml(sale, shop, plan), sale.number ? 'Chek #' + sale.number : 'Internetsiz chek', { auto })
 
 /** Ekranda qog'ozdagi bilan bir xil ko'rinish */
 export function ReceiptView({ html }: { html: string }) {

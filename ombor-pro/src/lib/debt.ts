@@ -11,6 +11,8 @@ export interface Debtor {
   late: number; today: number; next: { due: string; amount: number } | null
   /** Ochiq qarzlar bo'yicha olingan jami va undan to'langani */
   taken: number; pct: number; state: DebtState; last: { at: string; amount: number } | null
+  /** Barcha filiallar ko'rinishida: qarz qaysi filialda */
+  shop?: { id: string; name: string }
 }
 
 /** To'lov eng eski qarzdan boshlab yopadi, shuning uchun qolgan summa eng yangi yozuvlarga tegishli */
@@ -46,5 +48,10 @@ export function debtData(contacts: Contact[], book: DebtBook, plans: Installment
 export async function loadDebts(shopId: string, kind: ContactKind): Promise<DebtData> {
   const [cs, book, plans] = await Promise.all([api.contacts(shopId, kind), api.debtBook(shopId, kind), kind === 'customer' ? api.installments(shopId) : Promise.resolve([])])
   return debtData(cs, book, plans)
+}
+/** Bir nechta filial: raqamlar qo'shiladi, har bir qarz o'z filialida qoladi */
+export async function loadDebtsAll(shops: { id: string; name: string }[], kind: ContactKind): Promise<DebtData> {
+  const l = await Promise.all(shops.map(async (s) => { const d = await loadDebts(s.id, kind); return { ...d, list: d.list.map((x) => ({ ...x, shop: { id: s.id, name: s.name } })) } }))
+  return l.reduce((a, d) => ({ list: [...a.list, ...d.list], paidToday: a.paidToday + d.paidToday, total: a.total + d.total, count: a.count + d.count, late: a.late + d.late, lateCount: a.lateCount + d.lateCount, today: a.today + d.today }), { list: [], paidToday: 0, total: 0, count: 0, late: 0, lateCount: 0, today: 0 })
 }
 export const STATE: Record<DebtState, [string, string]> = { late: ["Muddati o'tgan", 'bad'], today: ["Bugun to'lashi kerak", 'warn'], part: ["Qisman to'langan", 'info'], active: ['Faol', 'info'], closed: ["To'liq yopilgan", 'ok'], none: ["Qarzi yo'q", 'ok'] }

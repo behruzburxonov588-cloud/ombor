@@ -1,0 +1,9 @@
+.mapp { position: relative; display: grid; gap: 12px }
+.mapp-v { position: relative; height: min(52vh, 380px); overflow: hidden; border-radius: 18px; background: #e8ebe6; touch-action: none; cursor: grab; user-select: none }
+.mapp-v:active { cursor: grabbing }
+.mapp-v img { position: absolute; left: 50%; top: 50%; width: 256px; height: 256px; max-width: none; pointer-events: none }
+.mapp-v p { position: absolute; inset: auto 12px 34px; margin: 0; padding: 10px 12px; border-radius: 12px; background: #fff; color: #111827; font-size: 14px }
+.mapp-pin { position: absolute; left: 50%; top: 50%; translate: -50% -92%; color: #B91C1C; pointer-events: none; filter: drop-shadow(0 4px 5px rgba(0,0,0,.3)) } .mapp-pin svg { fill: #fff; display: block }
+.mapp-c { position: absolute; right: 0; bottom: 0; padding: 2px 8px; background: rgba(255,255,255,.88); color: #374151; font-size: 11px; border-radius: 8px 0 0 0; text-decoration: none }
+.mapp-z { position: absolute; right: 10px; top: 10px; display: grid; gap: 6px }
+.mapp-z button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: #fff; color: #111827; display: grid; place-items: center; box-shadow: 0 2px 8px rgba(17,24,39,.2); cursor: pointer } .mapp-z button:disabled { opacity: .5 }

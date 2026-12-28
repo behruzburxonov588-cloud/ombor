@@ -1,25 +1,30 @@
 // Namuna rejimi: Supabase ulanmaguncha ilova shu brauzerning xotirasida ishlaydi.
 import type { Api, SellExtra } from './api'
 import type { ActivityRow, DayRow, DebtCredit, LedgerRow, Contact, Installment, Device, Expense, Member, Membership, Product, Sale, SaleItem, Shop, StockLog, ShopRequest, User, HeatCell, StaffStat,
-  AdminCode, AiLog, CartLine, CashMove, CountDoc, PayInfo, PayMethod, Shift, ShiftStats, Transfer } from './types'
+  AdminCode, AiLog, CartLine, CashMove, CountDoc, PayInfo, PayMethod, ReturnDone, SaleReturn, Shift, ShiftStats, Transfer } from './types'
 import { money, phoneDigits, qty as fmtQty } from './format'
-import { lineSum } from './cart'
+import { lineSum, r3 } from './cart'
+import { checkProduct, checkReceive } from './check'
 import { bonusPct } from './bonus'
 import { paysOf, planSum } from './pay'
-import { planOf, tashkentToday } from './plan'
+import { tashkentToday } from './plan'
 import { CUSTOMERS } from '../v2/demo'
+import { createLocalWeb, type Core, type WebDb } from '../shop/web-local'
+import { batchPut, batchTake, localNet, type Batch, type NetCore, type NetDb } from '../net/local'
+import { jobName } from '../net/types'
 
 type LItem = SaleItem & { product_id?: string; buy?: number }
 interface LPay { id: string; shop_id: string; contact_id: string; amount: number; method: string; at: string; shift_id?: string | null; kind: 'pay' | 'refund' | 'cancel'; note?: string | null; who?: string | null; canceled_at?: string | null }
 interface LAdd { id: string; shop_id: string; contact_id: string; amount: number; due_on: string | null; note: string | null; who: string | null; at: string }
-type LSale = Omit<Sale, 'items'> & { shop_id: string; contact_id: string | null; items: LItem[]; shift_id?: string | null; return_shift_id?: string | null }
+type LSale = Omit<Sale, 'items'> & { shop_id: string; contact_id: string | null; items: LItem[]; shift_id?: string | null; return_shift_id?: string | null; returns?: (SaleReturn & { shift_id?: string | null })[] }
+type LProd = Product & { shop_id: string; archived?: boolean }
 interface Db {
   installments?: (Installment & { shop_id: string })[]
   users: (User & { password: string })[]
   session: string | null
   shops: Shop[]
   members: (Member & { shop_id: string })[]
-  products: (Product & { shop_id: string })[]
+  products: LProd[]
   contacts: (Contact & { shop_id: string })[]
   sales: LSale[]
   payments: LPay[]
@@ -38,6 +43,9 @@ interface Db {
   aiLogs?: (AiLog & { shop_id: string })[]
   codes?: AdminCode[]
   pay?: PayInfo
+  web?: WebDb
+  net?: NetDb
+  batches?: Batch[]
   nextNo: Record<string, number>
 }
 
@@ -115,13 +123,21 @@ function demoHistory(db: Db, shopId: string, ownerName: string) {
   db.nextNo[shopId] = no
 }
 
-export function createLocalApi(): Api {
-  const load = (): Db => { try { return JSON.parse(localStorage.getItem(KEY) || '') as Db } catch { return seed() } }
+/** box: saqlanadigan joy. Namuna do'konida (/shop/namuna) xotirada turadi va brauzerga yozilmaydi */
+export function createLocalApi(box: Core['box'] = localStorage): Api & { shopWeb: ReturnType<typeof createLocalWeb>['shop'] } {
+  const load = (): Db => {
+    let d: Db; try { d = JSON.parse(box.getItem(KEY) || '') as Db } catch { return seed() }
+    for (const p of d.payments) { p.id ??= id(); p.kind ??= 'pay' } // eski namuna ma'lumotlari
+    return d
+  }
   let db = load()
-  for (const p of db.payments) { p.id ??= id(); p.kind ??= 'pay' } // eski namuna ma'lumotlari
   // Boshqa oynada o'zgarsa, eskisi ustiga yozib qo'yilmasin
-  if (typeof window !== 'undefined') window.addEventListener('storage', (e) => { if (e.key === KEY) db = load() })
-  const save = () => localStorage.setItem(KEY, JSON.stringify(db))
+  if (box === localStorage) window.addEventListener('storage', (e) => { if (e.key === KEY) db = load() })
+  // Joy yetmasa, oxirgi saqlangan holatga qaytiladi: yarim yozilgan narsa qolmaydi
+  const save = () => {
+    try { box.setItem(KEY, JSON.stringify(db)) }
+    catch { db = load(); throw new Error("Brauzer xotirasi to'ldi, bu o'zgarish saqlanmadi. Zaxira nusxa oling va katta rasmlarni kamaytiring") }
+  }
   const listeners = new Set<() => void>()
   const emit = () => listeners.forEach((f) => f())
   const me = () => db.users.find((u) => u.id === db.session) ?? null
@@ -132,7 +148,7 @@ export function createLocalApi(): Api {
     const l = (db.acts ??= []); l.push({ id: id(), shop_id: shopId, who: me()?.name ?? null, kind, text, amount, created_at: now() }); if (l.length > 600) l.splice(0, l.length - 500)
   }
   const once = (shopId: string, code: string | null | undefined, own?: string) => {
-    const t = code?.trim() && db.products.find((p) => p.shop_id === shopId && p.barcode === code.trim() && p.id !== own)
+    const t = code?.trim() && db.products.find((p) => p.shop_id === shopId && !p.archived && p.barcode === code.trim() && p.id !== own)
     if (t) throw new Error("Bu shtrix-kod boshqa tovarda bor: " + t.name)
   }
   const cust = (shopId: string, cid: string) => { const c = db.contacts.find((x) => x.id === cid && x.shop_id === shopId); if (!c) throw new Error('Mijoz topilmadi'); return c }
@@ -150,19 +166,89 @@ export function createLocalApi(): Api {
     const ss = db.sales.filter((s) => s.shift_id === h.id), bb = db.sales.filter((s) => s.return_shift_id === h.id)
     const pays = (kind: string) => sum(db.payments.filter((p) => p.shift_id === h.id && p.method === 'cash' && db.contacts.find((c) => c.id === p.contact_id)?.kind === kind), (p) => p.amount)
     const mv = (db.moves ?? []).filter((m) => m.shift_id === h.id)
-    const t = { checks: ss.length, cash: sum(ss, (s) => paysOf(s).cash), card: sum(ss, (s) => paysOf(s).card), debt: sum(ss, (s) => paysOf(s).debt), off: sum(ss, (s) => s.discount ?? 0),
-      back: sum(bb, (s) => paysOf(s).cash), back_n: bb.length, out: sum((db.expenses ?? []).filter((e) => e.shift_id === h.id && e.from_cash !== false), (e) => e.amount),
+    // Chek summasi qisman qaytarilganda kamayadi, shuning uchun sotilgan paytdagi pul qaytgani bilan qo'shib olinadi
+    const sold = (k: 'cash' | 'card' | 'debt') => sum(ss, (s) => paysOf(s)[k] + sum(s.returns ?? [], (r) => r[k]))
+    const part = db.sales.flatMap((s) => s.returns ?? []).filter((r) => r.shift_id === h.id)
+    const t = { checks: ss.length, cash: sold('cash'), card: sold('card'), debt: sold('debt'), off: sum(ss, (s) => s.discount ?? 0),
+      back: sum(bb, (s) => paysOf(s).cash) + sum(part, (r) => r.cash), back_n: bb.length + part.length, out: sum((db.expenses ?? []).filter((e) => e.shift_id === h.id && e.from_cash !== false), (e) => e.amount),
       debt_in: pays('customer'), debt_out: pays('supplier'), put: sum(mv.filter((m) => m.amount > 0), (m) => m.amount), took: -sum(mv.filter((m) => m.amount < 0), (m) => m.amount) }
     return { ...t, expected: h.start_cash + t.cash - t.back - t.out + t.debt_in - t.debt_out + t.put - t.took }
   }
   // Xato chiqsa, yarim yozilgan narsa qolmasligi uchun
-  const tx = <T,>(fn: () => T): T => { const back = JSON.stringify(db); try { const v = fn(); save(); return v } catch (e) { db = JSON.parse(back) as Db; throw e } }
+  const tx = <T,>(fn: () => T): T => { try { const v = fn(); save(); return v } catch (e) { db = load(); throw e } }
+  /** Qoldiqni o'zgartiradigan yagona joy: grammgacha yaxlitlanadi va 0 dan past tushmaydi */
+  const move = (p: LProd, d: number, why?: string) => {
+    const to = r3(p.stock + d)
+    if (d < 0 && to < 0) throw new Error(why ?? `${p.name} yetarli emas. Omborda: ${fmtQty(p.stock, p.unit)}`)
+    p.stock = to; batchTake(db as never, p, d)
+  }
+  /** Onlayn buyurtma uchun band qilingani kassadan sotilmaydi */
+  const free = (p: LProd, q: number) => { const r = p.reserved ?? 0; if (r > 0 && q <= p.stock && q > r3(p.stock - r)) throw new Error(`${p.name}: ${fmtQty(r, p.unit)} onlayn buyurtma uchun band. Olish mumkin: ${fmtQty(Math.max(0, r3(p.stock - r)))}`) }
+  const soldOut = (p: LProd) => `${p.name}: bu kirimdan sotib bo'lingan. Omborda faqat ${fmtQty(Math.max(0, p.stock), p.unit)} qoldi`
+  const viewSale = (s: LSale): Sale => ({ ...s, pays: paysOf(s), items: s.items.map((i, n) => ({ ...i, id: String(n) })) })
+  const prodOf = (s: LSale, i: LItem) => db.products.find((x) => x.shop_id === s.shop_id && (i.product_id ? x.id === i.product_id : x.name === i.name))
 
-  function sellLocal(shopId: string, lines: CartLine[], method: PayMethod, contactId: string | null, given: number | null, extra?: SellExtra) {
+  /** Chekda qolgan hamma narsani qaytarish */
+  function returnAll(s: LSale) {
+    let refund = 0
+    for (const i of s.items) { const p = i.qty > 0 && prodOf(s, i); if (p) { move(p, i.qty); log(s.shop_id, p, 'qaytdi', i.qty, i.price, 'Chek #' + s.number + ' qaytarildi') } }
+    const c = s.contact_id ? db.contacts.find((x) => x.id === s.contact_id) : undefined
+    if (c) {
+      const inst = (db.installments ?? []).find((x) => x.sale_id === s.id)
+      // Qarzi to'lab bo'lingan bo'lsa, ortig'i mijozga naqd qaytadi: qarz manfiy bo'lmaydi
+      c.balance -= inst ? inst.total - inst.down - inst.paid : paysOf(s).debt
+      if (inst) { refund = inst.down + inst.paid; inst.closed_at = now() }
+      if (c.balance < 0) { refund -= c.balance; c.balance = 0 }
+      if (refund > 0) db.payments.push(payRow(s.shop_id, c.id, -refund, 'cash', 'refund', 'Chek #' + s.number + ' qaytarildi'))
+      c.bonus = Math.max(0, (c.bonus ?? 0) + (s.bonus_used ?? 0) - (s.bonus_earned ?? 0))
+    }
+    s.returned_at = now(); s.return_shift_id = openShift(s.shop_id)?.id ?? null; act(s.shop_id, 'qaytarish', 'Chek #' + s.number + ' qaytarildi', s.total)
+    return refund
+  }
+  /** Ayrim tovarlarni qaytarish: chek summasi kamayadi, qaytgani esa alohida yozuv bo'lib qoladi */
+  function returnSome(s: LSale, want: Map<number, number>): ReturnDone {
+    if ((db.installments ?? []).some((x) => x.sale_id === s.id)) throw new Error("Bo'lib to'lashga sotilgan chek faqat to'liq qaytariladi")
+    if (!want.size) throw new Error('Tovar tanlanmagan')
+    for (const [n, q] of want) {
+      const i = s.items[n]; if (!i) throw new Error('Qator topilmadi')
+      if (!(q > 0) || r3(q) > i.qty) throw new Error(`Qaytariladigan son noto'g'ri: ${i.name}. Chekda ${fmtQty(i.qty, i.unit)}`)
+    }
+    const pays = paysOf(s)
+    if (s.items.every((i, n) => i.qty <= 0 || r3(want.get(n) ?? 0) === i.qty)) return { amount: s.total, ...pays, refund: returnAll(s), full: true }
+    let amount = 0, cost = 0; const rows: SaleReturn['items'] = [], was = s.total, cost0 = db.costs?.[s.id] ?? 0
+    for (const [n, q0] of want) {
+      const i = s.items[n], q = r3(q0), t = q === i.qty ? i.total : Math.round(i.total * q / i.qty)
+      cost += i.buy != null ? i.buy * q : was ? cost0 * t / was : 0
+      const p = prodOf(s, i); if (p) { move(p, q); log(s.shop_id, p, 'qaytdi', q, i.price, 'Chek #' + s.number + ' dan qaytdi') }
+      i.qty = r3(i.qty - q); i.total -= t; i.returned = r3((i.returned ?? 0) + q); i.returned_sum = (i.returned_sum ?? 0) + t
+      amount += t; rows.push({ name: i.name, unit: i.unit, qty: q, total: t })
+    }
+    // Avval qarzidan ayiriladi, keyin naqd, oxirida karta
+    const debt = Math.min(amount, pays.debt), cash = Math.min(amount - debt, pays.cash), card = amount - debt - cash
+    const part = (v?: number) => (was ? Math.round((v ?? 0) * amount / was) : 0), bu = part(s.bonus_used), be = part(s.bonus_earned)
+    let refund = 0
+    const c = s.contact_id ? db.contacts.find((x) => x.id === s.contact_id) : undefined
+    if (c) {
+      c.balance -= debt; if (c.balance < 0) { refund = -c.balance; c.balance = 0 }
+      if (refund > 0) db.payments.push(payRow(s.shop_id, c.id, -refund, 'cash', 'refund', 'Chek #' + s.number + ' dan qaytdi'))
+      c.bonus = Math.max(0, (c.bonus ?? 0) + bu - be)
+    }
+    s.pays = { cash: pays.cash - cash, card: pays.card - card, debt: pays.debt - debt }
+    s.discount = (s.discount ?? 0) - part(s.discount); s.bonus_used = (s.bonus_used ?? 0) - bu; s.bonus_earned = (s.bonus_earned ?? 0) - be
+    s.total -= amount; s.given = null; (db.costs ??= {})[s.id] = Math.max(0, cost0 - cost)
+    ;(s.returns ??= []).push({ id: id(), at: now(), amount, cash, card, debt, refund, items: rows, shift_id: openShift(s.shop_id)?.id ?? null })
+    act(s.shop_id, 'qaytarish', `Chek #${s.number} dan qaytdi: ${rows.map((r) => r.name + ' ' + fmtQty(r.qty, r.unit)).join(', ')}`, amount)
+    return { amount, cash, card, debt, refund, full: false }
+  }
+
+  function sellLocal(shopId: string, lines: CartLine[], method: PayMethod, contactId: string | null, given: number | null, extra?: SellExtra & { web?: boolean }) {
     const again = extra?.id && db.sales.find((s) => s.id === extra.id)
     if (again) return { id: again.id, number: again.number, total: again.total, earned: again.bonus_earned ?? 0, balance: db.contacts.find((c) => c.id === again.contact_id)?.balance ?? null }
     if (!lines.length) throw new Error("Savat bo'sh")
-    const shop = shopOf(shopId)
+    const shop = shopOf(shopId), web = extra?.web, off = !web && !net.can(shopId, 'discount')
+    if (!web) net.need(shopId, 'sell')
+    if (shop.archived_at) throw new Error("Filial arxivda. Savdo qilib bo'lmaydi")
+    if (shop.closed) throw new Error('Filial vaqtincha yopilgan. Savdo uchun uni oching')
     if (shop.blocked || shop.paid_until < tashkentToday()) throw new Error('Tarif muddati tugagan. Sotuv uchun muddatni uzaytiring')
     const no = (db.nextNo[shopId] ?? 1); db.nextNo[shopId] = no + 1
     let list = 0, cost = 0
@@ -170,7 +256,10 @@ export function createLocalApi(): Api {
       const p = db.products.find((x) => x.id === l.product.id && x.shop_id === shopId); if (!p) throw new Error('Mahsulot topilmadi')
       const ls = lineSum(l), total = l.sum == null ? ls : Math.round(l.sum)
       if (total < 0 || total > ls) throw new Error("Chegirma noto'g'ri: " + p.name)
-      p.stock = Math.round((p.stock - l.qty) * 1000) / 1000; list += ls; cost += l.qty * p.buy_price
+      if (!(l.qty > 0) || l.qty > p.stock) throw new Error(p.stock > 0 ? `${p.name} yetarli emas. Omborda: ${fmtQty(p.stock, p.unit)}` : `${p.name} qolmagan`)
+      if (off && (total < ls || l.price < Math.min(p.sell_price, p.wholesale_price || p.sell_price))) net.need(shopId, 'discount')
+      if (shop.settings?.alerts?.block && p.expires_on && p.expires_on < tashkentToday()) throw new Error(`${p.name}: muddati o'tgan (${p.expires_on.split('-').reverse().join('.')}). Sotib bo'lmaydi`)
+      free(p, l.qty); move(p, -l.qty); list += ls; cost += l.qty * p.buy_price
       log(shopId, p, 'sotuv', -l.qty, l.price, 'Chek #' + no)
       return { product_id: p.id, buy: p.buy_price, name: p.name, unit: p.unit, qty: l.qty, price: l.price, total }
     })
@@ -194,8 +283,13 @@ export function createLocalApi(): Api {
     return { id: sid, number: no, total, earned, balance: c?.balance ?? null }
   }
 
-  return {
-    mode: 'demo',
+  const file = (f: Blob) => new Promise<string>((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.onerror = () => rej(new Error("Rasm o'qilmadi")); r.readAsDataURL(f) })
+  const web = createLocalWeb({ db: () => db as never, tx, uid: () => db.session, name: () => me()?.name ?? null, admin: () => localStorage.getItem('ombor-demo-admin') === '1', act, file, box, sell: (s, lines, m, c, x) => sellLocal(s, lines, m, c, null, { ...x, web: true }) })
+  const net = localNet({ db: () => db as never, tx, uid: () => db.session, name: () => me()?.name ?? 'Xodim', admin: () => localStorage.getItem('ombor-demo-admin') === '1', box, act, log: log as NetCore['log'], move: move as NetCore['move'], backup: (s) => out.backup(s) })
+  const saleShop = (sid: string) => { const s = db.sales.find((x) => x.id === sid); if (s) net.need(s.shop_id, 'return') }
+
+  const out: Api & { shopWeb: ReturnType<typeof createLocalWeb>['shop'] } = {
+    mode: 'demo', web: web.owner, net, shopWeb: web.shop,
     async currentUser() { const u = me(); return u ? { id: u.id, phone: u.phone, name: u.name } : null },
     async signIn(phone, password) {
       const u = db.users.find((x) => phoneDigits(x.phone) === phoneDigits(phone) && x.password === password)
@@ -218,14 +312,14 @@ export function createLocalApi(): Api {
     onAuthChange(cb) { listeners.add(cb); return () => { listeners.delete(cb) } },
 
     async myMembership() {
-      const l = await this.myShops(), a = localStorage.getItem(ACTIVE)
-      return l.find((m) => m.shop.id === a) ?? l.find((m) => !m.shop.parent_id) ?? l[0] ?? null
+      const l = await this.myShops(), a = localStorage.getItem(ACTIVE + '-' + db.session) ?? localStorage.getItem(ACTIVE)
+      return l.find((m) => m.shop.id === a && !m.shop.archived_at) ?? l.find((m) => !m.shop.parent_id) ?? l[0] ?? null
     },
     async myShops() {
       const u = me(); if (!u) return []
-      return db.members.filter((m) => m.user_id === u.id && m.active).map((m) => ({ role: m.role, shop: db.shops.find((s) => s.id === m.shop_id) })).filter((m): m is Membership => !!m.shop).map((m) => ({ role: m.role, shop: { ...m.shop, settings: m.shop.settings ?? {} } }))
+      return db.members.filter((m) => m.user_id === u.id && m.active).map((m) => ({ role: m.role, job: m.job ?? null, perms: m.perms ?? {}, shop: db.shops.find((s) => s.id === m.shop_id) })).filter((m) => !!m.shop).map((m) => ({ ...m, shop: m.shop! })).map((m): Membership => ({ ...m, shop: { ...m.shop, settings: m.shop.settings ?? {} } }))
     },
-    useShop(shopId) { localStorage.setItem(ACTIVE, shopId) },
+    useShop(shopId) { localStorage.setItem(ACTIVE + '-' + db.session, shopId) },
     async createShop(name, type, code, ownerName, phone) {
       const u = need()
       const cd = code.trim().toUpperCase(), made = (db.codes ?? []).find((c) => c.code === cd && !c.used_at)
@@ -280,64 +374,68 @@ export function createLocalApi(): Api {
     async devices(shopId) { return db.devices.filter((d) => d.shop_id === shopId) },
     async removeDevice(did) { db.devices = db.devices.filter((d) => d.id !== did); save() },
     async members(shopId) { return db.members.filter((m) => m.shop_id === shopId) },
-    async addSeller(shopId, phone) {
-      const u = db.users.find((x) => phoneDigits(x.phone) === phoneDigits(phone))
-      if (!u) throw new Error("Bu raqam bilan ro'yxatdan o'tgan foydalanuvchi topilmadi")
-      if (!db.members.some((m) => m.shop_id === shopId && m.user_id === u.id))
-        db.members.push({ shop_id: shopId, user_id: u.id, role: 'seller', full_name: u.name, phone: u.phone, active: true })
-      save(); return u.name
-    },
-    async setMemberActive(shopId, userId, active) {
-      const m = db.members.find((x) => x.shop_id === shopId && x.user_id === userId); if (m) m.active = active; save()
-    },
 
-    async products(shopId) { return db.products.filter((p) => p.shop_id === shopId).sort((a, b) => a.name.localeCompare(b.name)) },
+    async products(shopId) { const buy = net.can(shopId, 'buy'); return db.products.filter((p) => p.shop_id === shopId && !p.archived).map((p) => (buy ? p : { ...p, buy_price: 0 })).sort((a, b) => a.name.localeCompare(b.name)) },
     async saveProduct(shopId, p) {
       const ex = p.id ? db.products.find((x) => x.id === p.id) : undefined
+      const { reserved: _r, ...rest } = p; p = rest as typeof p // band sonni faqat buyurtmalar o'zgartiradi
+      net.need(shopId, 'stock')
+      if (ex && (['stock', 'sell_price', 'buy_price', 'wholesale_price'] as const).some((k) => p[k] != null && p[k] !== (ex[k] ?? 0))) net.need(shopId, 'price')
+      checkProduct(p); if (p.stock != null) p = { ...p, stock: r3(p.stock) }
       once(shopId, p.barcode, p.id)
-      if (ex) { const before = ex.stock
+      if (ex) { const before = ex.stock, exp = ex.expires_on ?? null
         if (p.sell_price != null && p.sell_price !== ex.sell_price) act(shopId, 'narx', `${ex.name}: sotuv narxi ${money(ex.sell_price)} → ${money(p.sell_price)}`, p.sell_price)
-        Object.assign(ex, p, { is_weighed: (p.unit ?? ex.unit) === 'kg' }); if (ex.stock !== before) log(shopId, ex, 'tuzatish', ex.stock - before, null, null); save(); return ex }
+        Object.assign(ex, p, { is_weighed: (p.unit ?? ex.unit) === 'kg' }); if (ex.stock !== before) log(shopId, ex, 'tuzatish', r3(ex.stock - before), null, null); 
+        if ((ex.expires_on ?? null) !== exp) { db.batches = (db.batches ?? []).filter((b) => b.product_id !== ex.id); batchPut(db as never, ex, ex.expires_on, ex.stock) }
+        save(); return ex }
       const np = { id: id(), shop_id: shopId, barcode: null, category: null, unit: 'dona', buy_price: 0, sell_price: 0, stock: 0, min_stock: 0, photo_url: null, size: null, color: null, ...p, is_weighed: (p.unit ?? 'dona') === 'kg' } as Product & { shop_id: string }
       db.products.push(np); act(shopId, 'tovar', 'Yangi tovar: ' + np.name, np.sell_price); if (np.stock) log(shopId, np, 'yangi', np.stock, np.buy_price, null); save(); return np
     },
-    async archiveProduct(sid, pid) { const p = db.products.find((x) => x.id === pid); if (p) act(sid, 'tovar', "Tovar o'chirildi: " + p.name); db.products = db.products.filter((p) => p.id !== pid); save() },
-    async uploadPhoto(_s, file) {
-      return await new Promise<string>((res) => { const r = new FileReader(); r.onload = () => res(String(r.result)); r.readAsDataURL(file) })
+    async archiveProduct(sid, pid) { const p = db.products.find((x) => x.id === pid && x.shop_id === sid); if (p) { p.archived = true; act(sid, 'tovar', "Tovar arxivga olindi: " + p.name) } save() },
+    async archived(shopId) { return db.products.filter((p) => p.shop_id === shopId && p.archived).sort((a, b) => a.name.localeCompare(b.name)) },
+    async unarchive(shopId, pid) {
+      const p = db.products.find((x) => x.id === pid && x.shop_id === shopId); if (!p) throw new Error('Mahsulot topilmadi')
+      once(shopId, p.barcode, p.id); p.archived = false; act(shopId, 'tovar', 'Tovar arxivdan qaytdi: ' + p.name); save()
     },
-    async receive(shopId, rows, supplierId, paid) {
-      let total = 0
+    async uploadPhoto(_s, f) { return file(f) },
+    async receive(shopId, rows, supplierId, paid) { tx(() => {
+      net.need(shopId, 'stock')
+      const total = checkReceive(rows, supplierId, paid)
       const items: { id: string; product_id: string; name: string; unit: string; qty: number; buy_price: number }[] = []
       for (const r of rows) {
-        let p = r.product_id ? db.products.find((x) => x.id === r.product_id) : undefined
+        let p = r.product_id ? db.products.find((x) => x.id === r.product_id && x.shop_id === shopId) : undefined
+        if (r.product_id && !p) throw new Error('Mahsulot topilmadi: ' + r.name)
         if (!p) {
           once(shopId, r.barcode)
           p = { id: id(), shop_id: shopId, name: r.name, barcode: r.barcode || null, category: r.category || null, unit: r.unit, is_weighed: r.unit === 'kg',
             buy_price: r.buy, sell_price: r.sell, stock: 0, min_stock: 0, photo_url: r.photo_url ?? null, size: r.size || null, color: r.color || null,
-            attrs: r.attrs ?? {}, expires_on: r.expires_on || null }
+            attrs: r.attrs ?? {}, expires_on: null }
           db.products.push(p)
         } else {
+          if (p.archived) { once(shopId, p.barcode, p.id); p.archived = false }
           if (r.buy) p.buy_price = r.buy
           if (r.sell) p.sell_price = r.sell
           if (r.photo_url) p.photo_url = r.photo_url
           if (!p.category && r.category) p.category = r.category
           if (r.attrs) p.attrs = { ...(p.attrs ?? {}), ...r.attrs }
-          if (r.expires_on) p.expires_on = !p.expires_on || p.stock <= 0 ? r.expires_on : (r.expires_on < p.expires_on ? r.expires_on : p.expires_on)
         }
         if (supplierId && !p.supplier_id) p.supplier_id = supplierId
-        p.stock += r.qty; total += r.qty * r.buy
+        move(p, r.qty); batchPut(db as never, p, r.expires_on, r.qty)
         items.push({ id: id(), product_id: p.id, name: p.name + (p.size ? ' ' + p.size : ''), unit: p.unit, qty: r.qty, buy_price: r.buy })
         log(shopId, p, 'kirim', r.qty, r.buy, null)
       }
       act(shopId, 'kirim', 'Tovar qabul qilindi' + (supplierId ? ': ' + (db.contacts.find((x) => x.id === supplierId)?.name ?? '') : ''), total)
       db.receipts.push({ who: me()?.name ?? null, id: id(), canceled_at: null, shop_id: shopId, supplier_id: supplierId, total, paid, at: now(), items })
       if (supplierId) { const c = db.contacts.find((x) => x.id === supplierId); if (c) c.balance += total - paid }
-      save()
-    },
+    }) },
 
     async sell(shopId, lines, method, contactId, given, extra) { return tx(() => sellLocal(shopId, lines, method, contactId, given, extra)) },
     async sales(shopId, day) {
-      return db.sales.filter((s) => s.shop_id === shopId && tk(s.created_at) === day).sort((a, b) => b.created_at.localeCompare(a.created_at)).map((s) => ({ ...s, pays: paysOf(s) }))
+      return db.sales.filter((s) => s.shop_id === shopId && tk(s.created_at) === day).sort((a, b) => b.created_at.localeCompare(a.created_at)).map(viewSale)
+    },
+    async findSales(shopId, q) {
+      const s = q.trim().toLowerCase().replace(/^(#|chk)/, ''), n = /^\d+$/.test(s) ? Number(s) : null; if (!s) return []
+      return db.sales.filter((x) => x.shop_id === shopId && (n != null ? x.number === n : !!x.contact_name?.toLowerCase().includes(s))).sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, 50).map(viewSale)
     },
     async todayStats(shopId) {
       const d = tashkentToday()
@@ -345,82 +443,94 @@ export function createLocalApi(): Api {
       return { total: s.reduce((a, x) => a + x.total, 0), count: s.length }
     },
 
-    async returnSale(saleId) { return tx(() => {
+    async returnSale(saleId) { saleShop(saleId); return tx(() => {
       const s = db.sales.find((x) => x.id === saleId); if (!s || s.returned_at) throw new Error('Bu chek allaqachon qaytarilgan')
-      let refund = 0
-      for (const i of s.items) { const p = db.products.find((x) => x.shop_id === s.shop_id && (i.product_id ? x.id === i.product_id : x.name === i.name)); if (p) { p.stock += i.qty; log(s.shop_id, p, 'qaytdi', i.qty, i.price, 'Chek #' + s.number + ' qaytarildi') } }
-      const c = s.contact_id ? db.contacts.find((x) => x.id === s.contact_id) : undefined
-      if (c) {
-        const inst = (db.installments ?? []).find((x) => x.sale_id === s.id)
-        // Qarzi to'lab bo'lingan bo'lsa, ortig'i mijozga naqd qaytadi: qarz manfiy bo'lmaydi
-        c.balance -= inst ? inst.total - inst.down - inst.paid : paysOf(s).debt
-        if (inst) { refund = inst.down + inst.paid; inst.closed_at = now() }
-        if (c.balance < 0) { refund -= c.balance; c.balance = 0 }
-        if (refund > 0) db.payments.push(payRow(s.shop_id, c.id, -refund, 'cash', 'refund', 'Chek #' + s.number + ' qaytarildi'))
-        c.bonus = Math.max(0, (c.bonus ?? 0) + (s.bonus_used ?? 0) - (s.bonus_earned ?? 0))
-      }
-      s.returned_at = now(); s.return_shift_id = openShift(s.shop_id)?.id ?? null; act(s.shop_id, 'qaytarish', 'Chek #' + s.number + ' qaytarildi', s.total)
-      return { refund }
+      return { refund: returnAll(s) }
+    }) },
+    async returnItems(saleId, items) { saleShop(saleId); return tx(() => {
+      const s = db.sales.find((x) => x.id === saleId); if (!s) throw new Error('Chek topilmadi')
+      if (s.returned_at) throw new Error('Bu chek allaqachon qaytarilgan')
+      const want = new Map<number, number>(); for (const i of items) want.set(Number(i.id), (want.get(Number(i.id)) ?? 0) + i.qty)
+      return returnSome(s, want)
+    }) },
+    async exchange(saleId, back, lines, method, due, bad) { saleShop(saleId); return tx(() => {
+      const s = db.sales.find((x) => x.id === saleId); if (!s) throw new Error('Chek topilmadi')
+      if (s.returned_at) throw new Error('Bu chek allaqachon qaytarilgan')
+      if ((db.installments ?? []).some((x) => x.sale_id === s.id)) throw new Error("Bo'lib to'lashga sotilgan chekda almashtirish yo'q. Avval chekni qaytaring, keyin yangidan soting")
+      if (!lines.length) throw new Error("O'rniga beriladigan tovarni tanlang")
+      const want = new Map<number, number>(); for (const i of back) want.set(Number(i.id), (want.get(Number(i.id)) ?? 0) + i.qty)
+      const r = returnSome(s, want), due0 = s.due_on ?? null
+      if (bad) for (const [n, q] of want) { const p = prodOf(s, s.items[n]); if (p) { p.stock = r3(p.stock - q); log(s.shop_id, p, 'chiqim', -q, p.buy_price, 'Buzilgan: Chek #' + s.number + ' dan almashtirildi') } }
+      const total = lines.reduce((a, l) => a + (l.sum == null ? lineSum(l) : Math.round(l.sum)), 0)
+      // Hisob bazadagi exchange_items bilan bir xil: qaytgan pul yangi chekka o'sha turida o'tadi
+      const k = { cash: r.cash + r.refund, card: r.card, debt: r.debt - r.refund }, g = { cash: 0, card: 0, debt: 0 }; let x = total - k.cash - k.card - k.debt
+      if (x < 0) { g.debt = Math.min(-x, k.debt); g.cash = Math.min(-x - g.debt, k.cash); g.card = -x - g.debt - g.cash; k.debt -= g.debt; k.cash -= g.cash; k.card -= g.card; x = 0 } else k[method] += x
+      const m: PayMethod = [k.cash, k.card, k.debt].filter((v) => v > 0).length > 1 ? 'mix' : k.card > 0 ? 'card' : k.debt > 0 ? 'debt' : 'cash'
+      const d = sellLocal(s.shop_id, lines, m, s.contact_id ?? null, null, { pays: k, due: k.debt > 0 ? due ?? due0 : null, note: 'Chek #' + s.number + ' dan almashtirildi' } as SellExtra)
+      return { sale: d.id, number: d.number, total, back: r.amount, pay: x, ...g }
     }) },
     async receiptsList(shopId) {
       return db.receipts.map((r, i) => ({ r, key: r.id ?? String(i) })).filter((x) => x.r.shop_id === shopId).map(({ r, key }) => ({ id: key, created_at: r.at, total: r.total, paid: r.paid, canceled_at: r.canceled_at ?? null,
         supplier_name: db.contacts.find((c) => c.id === r.supplier_id)?.name ?? null, items: r.items ?? [] })).reverse()
     },
-    async receiptUpdateItem(itemId, qty, buy) {
+    async receiptUpdateItem(itemId, qty, buy) { tx(() => {
       const r = db.receipts.find((x) => x.items?.some((i) => i.id === itemId)), it = r?.items?.find((i) => i.id === itemId)
       if (!r || !it) throw new Error('Qator topilmadi')
       if (r.canceled_at) throw new Error('Bu kirim bekor qilingan')
       if (!(qty >= 0) || !(buy >= 0)) throw new Error("Son yoki narx noto'g'ri")
-      const diff = qty * buy - it.qty * it.buy_price, p = db.products.find((x) => x.id === it.product_id)
-      if (p) { const d = qty - it.qty; if (d) { p.stock += d; log(r.shop_id, p, 'tuzatish', d, buy, 'Kirim tahrirlandi') } p.buy_price = buy || p.buy_price }
-      it.qty = qty; it.buy_price = buy; r.total += diff
-      const c = db.contacts.find((x) => x.id === r.supplier_id); if (c) c.balance += diff
-      save()
-    },
-    async receiptCancel(rid) {
+      const p = db.products.find((x) => x.id === it.product_id)
+      if (p) { const d = r3(qty - it.qty); if (d) { move(p, d, soldOut(p)); log(r.shop_id, p, 'tuzatish', d, buy, 'Kirim tahrirlandi') } p.buy_price = buy || p.buy_price }
+      it.qty = qty; it.buy_price = buy
+      const was = r.total; r.total = Math.round(r.items!.reduce((a, i) => a + i.qty * i.buy_price, 0))
+      const c = db.contacts.find((x) => x.id === r.supplier_id); if (c) c.balance += r.total - was
+    }) },
+    async receiptCancel(rid) { tx(() => {
       const r = db.receipts.find((x, i) => (x.id ?? String(i)) === rid); if (!r) throw new Error('Kirim topilmadi')
       if (r.canceled_at) throw new Error('Allaqachon bekor qilingan')
-      for (const i of r.items ?? []) { const p = db.products.find((x) => x.id === i.product_id); if (p) { p.stock -= i.qty; log(r.shop_id, p, 'tuzatish', -i.qty, null, 'Kirim bekor qilindi') } }
+      for (const i of r.items ?? []) { const p = db.products.find((x) => x.id === i.product_id); if (p && i.qty) { move(p, -i.qty, soldOut(p)); log(r.shop_id, p, 'tuzatish', -i.qty, null, 'Kirim bekor qilindi') } }
       const c = db.contacts.find((x) => x.id === r.supplier_id); if (c) c.balance -= r.total - r.paid
-      r.canceled_at = now(); act(r.shop_id, 'kirim', 'Kirim bekor qilindi', r.total); save()
-    },
+      r.canceled_at = now(); act(r.shop_id, 'kirim', 'Kirim bekor qilindi', r.total)
+    }) },
 
     async productHistory(shopId, pid) {
       return (db.logs ?? []).filter((l) => l.shop_id === shopId && l.product_id === pid).sort((a, b) => b.created_at.localeCompare(a.created_at))
     },
     async productStats(shopId, days) {
-      const from = Date.now() - days * 86400000
+      const from = Date.now() - days * 86400000, own = net.can(shopId, 'profit')
       const ss = db.sales.filter((x) => x.shop_id === shopId && !x.returned_at)
-      return db.products.filter((p) => p.shop_id === shopId).map((p) => {
-        let sold = 0, revenue = 0, last: string | null = null, ever: string | null = null
-        for (const s of ss) for (const i of s.items) if (i.product_id ? i.product_id === p.id : i.name === p.name) {
+      return db.products.filter((p) => p.shop_id === shopId && !p.archived).map((p) => {
+        let sold = 0, revenue = 0, cost = 0, last: string | null = null, ever: string | null = null
+        for (const s of ss) for (const i of s.items) if (i.qty > 0 && (i.product_id ? i.product_id === p.id : i.name === p.name)) {
           if (!ever || s.created_at > ever) ever = s.created_at
-          if (Date.parse(s.created_at) >= from) { sold += i.qty; revenue += i.total; if (!last || s.created_at > last) last = s.created_at }
+          if (Date.parse(s.created_at) >= from) { sold = r3(sold + i.qty); revenue += i.total; cost += i.qty * (i.buy ?? p.buy_price); if (!last || s.created_at > last) last = s.created_at }
         }
-        return { id: p.id, name: p.name, unit: p.unit, stock: p.stock, min_stock: p.min_stock, sell_price: p.sell_price, buy_price: p.buy_price, photo_url: p.photo_url,
-          sold, revenue, profit: Math.round(revenue - sold * p.buy_price), last_sold: last, last_sold_ever: ever }
+        return { id: p.id, name: p.name, unit: p.unit, stock: p.stock, min_stock: p.min_stock, sell_price: p.sell_price, buy_price: own ? p.buy_price : null, photo_url: p.photo_url,
+          sold, revenue, profit: own ? Math.round(revenue - cost) : null, last_sold: last, last_sold_ever: ever }
       })
     },
     async profitReport(shopId, from, to) {
+      net.need(shopId, 'profit')
       const ss = db.sales.filter((x) => x.shop_id === shopId && !x.returned_at && new Date(x.created_at) >= from && new Date(x.created_at) < to)
       const map = new Map<string, { name: string; unit: string; qty: number; revenue: number; cost: number; profit: number }>()
       let cost = 0
       for (const s of ss) {
         const c = db.costs?.[s.id] ?? 0; cost += c
         const share = s.total ? c / s.total : 0
-        for (const i of s.items) {
+        for (const i of s.items) if (i.qty > 0) {
           const m = map.get(i.name) ?? { name: i.name, unit: i.unit, qty: 0, revenue: 0, cost: 0, profit: 0 }
-          m.qty += i.qty; m.revenue += i.total; m.cost += Math.round(i.total * share); m.profit = m.revenue - m.cost; map.set(i.name, m)
+          m.qty = r3(m.qty + i.qty); m.revenue += i.total; m.cost += Math.round(i.buy != null ? i.buy * i.qty : i.total * share); m.profit = m.revenue - m.cost; map.set(i.name, m)
         }
       }
       const revenue = ss.reduce((a, x) => a + x.total, 0)
       const expenses = (db.expenses ?? []).filter((e) => e.shop_id === shopId && new Date(e.created_at) >= from && new Date(e.created_at) < to).reduce((a, e) => a + e.amount, 0)
-      return { revenue, cost: Math.round(cost), profit: revenue - Math.round(cost), expenses, net: revenue - Math.round(cost) - expenses, count: ss.length, items: [...map.values()].sort((a, b) => b.profit - a.profit) }
+      const loss = Math.round((db.logs ?? []).filter((l) => l.shop_id === shopId && l.kind === 'chiqim' && new Date(l.created_at) >= from && new Date(l.created_at) < to).reduce((a, l) => a - l.delta * (l.price ?? 0), 0))
+      return { revenue, cost: Math.round(cost), profit: revenue - Math.round(cost), expenses, loss, net: revenue - Math.round(cost) - expenses - loss, debt: ss.reduce((a, x) => a + paysOf(x).debt, 0), count: ss.length, items: [...map.values()].sort((a, b) => b.profit - a.profit) }
     },
     async expenses(shopId, from, to) {
       return (db.expenses ?? []).filter((e) => e.shop_id === shopId && new Date(e.created_at) >= from && new Date(e.created_at) < to).sort((a, b) => b.created_at.localeCompare(a.created_at))
     },
     async addExpense(shopId, amount, category, note, fromCash) {
+      if (!(amount > 0)) throw new Error('Summani yozing')
       act(shopId, 'xarajat', 'Xarajat: ' + category + (note ? ', ' + note : ''), amount)
       ;(db.expenses ??= []).push({ id: id(), shop_id: shopId, amount, category, note, created_at: now(), from_cash: fromCash, shift_id: openShift(shopId)?.id ?? null }); save()
     },
@@ -440,30 +550,36 @@ export function createLocalApi(): Api {
     async shiftClose(shopId, counted, note) {
       const h = openShift(shopId); if (!h) throw new Error("Ochiq smena yo'q")
       const stats = shiftStats(h)
+      if (counted !== stats.expected && !note?.trim()) throw new Error(`Kassada farq bor (${money(counted - stats.expected)}). Sababini izohga yozing`)
       Object.assign(h, { closed_at: now(), closed_name: myName(), counted, expected: stats.expected, note, stats }); act(shopId, 'smena', 'Smena yopildi', counted); save()
       return { ...h, stats }
     },
     async shiftList(shopId) { return (db.shifts ?? []).filter((h) => h.shop_id === shopId && h.closed_at).sort((a, b) => b.opened_at.localeCompare(a.opened_at)).slice(0, 30).map((h) => ({ ...h, stats: h.stats ?? shiftStats(h) })) },
 
-    async applyCount(shopId, rows) {
+    async applyCount(shopId, rows) { return tx(() => {
+      net.need(shopId, 'stock')
       let minus = 0, plus = 0, items = 0
       for (const r of rows) {
         const p = db.products.find((x) => x.id === r.product_id && x.shop_id === shopId); if (!p) continue
-        const d = Math.round((r.counted - r.seen) * 1000) / 1000; items++
-        if (d) { p.stock += d; log(shopId, p, 'tuzatish', d, null, 'Sanash') }
+        if (!(r.counted >= 0)) throw new Error("Son noto'g'ri: " + p.name)
+        const d = Math.max(-p.stock, r3(r.counted - r.seen)); items++ // sanash paytida sotilgani hisobga olinadi
+        if (d) { move(p, d); log(shopId, p, 'tuzatish', d, null, 'Sanash') }
         if (d < 0) minus -= d * p.buy_price; else plus += d * p.buy_price
       }
       if (!items) throw new Error('Hech narsa sanalmagan')
       minus = Math.round(minus); plus = Math.round(plus)
-      ;(db.counts ??= []).push({ id: id(), shop_id: shopId, who: myName(), items, minus, plus, created_at: now() }); act(shopId, 'ombor', `Sanash: ${items} ta tovar`, plus - minus); save()
+      ;(db.counts ??= []).push({ id: id(), shop_id: shopId, who: myName(), items, minus, plus, created_at: now() }); act(shopId, 'ombor', `Sanash: ${items} ta tovar`, plus - minus)
       return { items, minus, plus }
-    },
+    }) },
     async countList(shopId) { return (db.counts ?? []).filter((c) => c.shop_id === shopId).reverse().slice(0, 20) },
-    async importProducts(shopId, rows, mode) {
+    async importProducts(shopId, rows, mode) { return tx(() => {
+      net.need(shopId, 'price')
       let added = 0, updated = 0
       for (const r of rows) {
+        checkProduct({ name: r.name, sell_price: r.sell, buy_price: r.buy, stock: r.stock ?? 0, min_stock: r.min ?? 0 })
         const p = r.product_id ? db.products.find((x) => x.id === r.product_id && x.shop_id === shopId) : undefined
         if (!p) {
+          once(shopId, r.barcode)
           const np = { id: id(), shop_id: shopId, name: r.name, barcode: r.barcode, category: r.category, unit: r.unit || 'dona', is_weighed: r.unit === 'kg', buy_price: r.buy, sell_price: r.sell,
             stock: r.stock ?? 0, min_stock: r.min ?? 0, photo_url: null, size: null, color: null, attrs: {}, expires_on: null }
           db.products.push(np); if (np.stock) log(shopId, np, 'yangi', np.stock, np.buy_price, "Excel'dan"); added++
@@ -472,20 +588,24 @@ export function createLocalApi(): Api {
           if (r.category) p.category = r.category
           if (!p.barcode) p.barcode = r.barcode
           if (r.min != null) p.min_stock = r.min
-          if (r.stock != null) { const to = mode === 'set' ? r.stock : p.stock + r.stock, d = to - p.stock; p.stock = to; if (d) log(shopId, p, 'tuzatish', d, null, "Excel'dan") }
+          if (r.stock != null) { const d = r3(mode === 'set' ? r.stock - p.stock : r.stock); p.stock = r3(p.stock + d); if (d) log(shopId, p, 'tuzatish', d, null, "Excel'dan") }
           updated++
         }
       }
-      save(); return { added, updated }
-    },
+      return { added, updated }
+    }) },
 
-    async contacts(shopId, kind) { return db.contacts.filter((c) => c.shop_id === shopId && c.kind === kind).sort((a, b) => b.balance - a.balance) },
+    async contacts(shopId, kind) { return db.contacts.filter((c) => c.shop_id === shopId && c.kind === kind && !c.archived).sort((a, b) => b.balance - a.balance) },
     async saveContact(shopId, c) {
-      const ex = c.id ? db.contacts.find((x) => x.id === c.id) : undefined
+      const ex = c.id ? db.contacts.find((x) => x.id === c.id) : undefined, ph = phoneDigits(c.phone ?? '')
+      if (!c.name.trim()) throw new Error('Ismini yozing')
+      const twin = ph && ph !== phoneDigits(ex?.phone ?? '') && db.contacts.find((x) => x.shop_id === shopId && x.kind === c.kind && x.id !== c.id && phoneDigits(x.phone ?? '') === ph)
+      if (twin) throw new Error(`Bu telefon raqami ro'yxatda bor: ${twin.name}`)
       if (ex) { Object.assign(ex, c); save(); return ex }
       const nc = { id: id(), shop_id: shopId, balance: 0, ...c }; db.contacts.push(nc); save(); return nc
     },
     async payDebt(shopId, contactId, amount, method, note, pid) { return tx(() => {
+      net.need(shopId, 'debt')
       const c = cust(shopId, contactId), old = pid && db.payments.find((x) => x.id === pid)
       if (old) return { id: old.id, before: c.balance + amount, after: c.balance }
       if (!(amount > 0)) throw new Error("Summa noto'g'ri")
@@ -518,6 +638,7 @@ export function createLocalApi(): Api {
       act(shopId, 'qarz', `To'lov bekor qilindi: ${c.name} (${reason.trim()})`, d.amount)
     }) },
     async addDebt(shopId, contactId, amount, due, note, aid) { return tx(() => {
+      net.need(shopId, 'debt')
       const c = cust(shopId, contactId)
       if (aid && (db.adds ?? []).some((x) => x.id === aid)) return { id: aid, before: c.balance - amount, after: c.balance }
       if (!amount) throw new Error("Summa noto'g'ri")
@@ -553,9 +674,12 @@ export function createLocalApi(): Api {
     },
     async debtLedger(shopId, cid) {
       const out: LedgerRow[] = [], z = { total: null, paid: null, method: null, number: null, due_on: null, note: null, canceled: false, who: null, items: null }
-      for (const s of db.sales) { const d = paysOf(s).debt; if (s.shop_id !== shopId || s.contact_id !== cid || d <= 0) continue
-        out.push({ ...z, id: s.id, kind: 'sale', at: s.created_at, delta: d, amount: d, total: s.total, paid: s.total - d, method: s.pay_method, number: s.number, due_on: s.due_on ?? null, note: s.note ?? null, canceled: !!s.returned_at, who: s.seller_name, items: s.items })
-        if (s.returned_at) out.push({ ...z, id: s.id, kind: 'return', at: s.returned_at, delta: -d, amount: d, total: s.total, number: s.number }) }
+      for (const s of db.sales) { const left = paysOf(s).debt, rr = s.returns ?? [], d = left + rr.reduce((a, r) => a + r.debt, 0); if (s.shop_id !== shopId || s.contact_id !== cid || d <= 0) continue
+        const total = s.total + rr.reduce((a, r) => a + r.amount, 0)
+        out.push({ ...z, id: s.id, kind: 'sale', at: s.created_at, delta: d, amount: d, total, paid: total - d, method: s.pay_method, number: s.number, due_on: s.due_on ?? null, note: s.note ?? null, canceled: !!s.returned_at, who: s.seller_name,
+          items: s.items.map((i) => ({ ...i, qty: r3(i.qty + (i.returned ?? 0)), total: i.total + (i.returned_sum ?? 0) })) })
+        for (const r of rr) if (r.debt > 0) out.push({ ...z, id: r.id, kind: 'return', at: r.at, delta: -r.debt, amount: r.debt, total: r.amount, number: s.number, note: r.items.map((i) => i.name).join(', ') })
+        if (s.returned_at && left > 0) out.push({ ...z, id: s.id, kind: 'return', at: s.returned_at, delta: -left, amount: left, total: s.total, number: s.number }) }
       for (const r of db.receipts) if (r.shop_id === shopId && r.supplier_id === cid && r.total > r.paid) { const d = r.total - r.paid
         out.push({ ...z, id: r.id ?? r.at, kind: 'receipt', at: r.at, delta: d, amount: d, total: r.total, paid: r.paid, canceled: !!r.canceled_at, who: r.who ?? null, items: (r.items ?? []).map((i) => ({ name: i.name, unit: i.unit, qty: i.qty, price: i.buy_price, total: Math.round(i.qty * i.buy_price) })) })
         if (r.canceled_at) out.push({ ...z, id: r.id ?? r.at, kind: 'receipt_cancel', at: r.canceled_at, delta: -d, amount: d, total: r.total }) }
@@ -564,13 +688,14 @@ export function createLocalApi(): Api {
       return out.reverse().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 400)
     },
     async stockOut(shopId, rows, reason, note) { return tx(() => {
+      net.need(shopId, 'stock')
       if (!reason.trim()) throw new Error('Sababini tanlang')
       if (!rows.length) throw new Error('Tovar tanlanmagan')
       let total = 0, nm = ''
       for (const r of rows) {
         const p = db.products.find((x) => x.id === r.product_id && x.shop_id === shopId); if (!p) throw new Error('Mahsulot topilmadi')
         if (!(r.qty > 0) || r.qty > p.stock) throw new Error(`${p.name} yetarli emas. Omborda: ${fmtQty(p.stock)}`)
-        p.stock = Math.round((p.stock - r.qty) * 1000) / 1000; total += r.qty * p.buy_price; nm = p.name
+        move(p, -r.qty); total += r.qty * p.buy_price; nm = p.name
         log(shopId, p, 'chiqim', -r.qty, p.buy_price, reason + (note?.trim() ? ': ' + note.trim() : ''))
       }
       act(shopId, 'ombor', `Chiqim (${reason}): ${rows.length === 1 ? nm : rows.length + ' ta tovar'}`, Math.round(total))
@@ -581,7 +706,7 @@ export function createLocalApi(): Api {
         return { id: l.id, product_id: l.product_id, name: p ? p.name + (p.size ? ' ' + p.size : '') : '—', unit: p?.unit ?? 'dona', qty: -l.delta, price: l.price, note: l.note, created_at: l.created_at } })
     },
     async dayReport(shopId, from, to) {
-      const by = new Map<string, DayRow>(), own = isOwner(shopId), f = from.toISOString(), t = to.toISOString()
+      const by = new Map<string, DayRow>(), own = (net.need(shopId, 'report'), net.can(shopId, 'profit')), f = from.toISOString(), t = to.toISOString()
       const at = (iso: string) => { const d = tk(iso); let r = by.get(d); if (!r) by.set(d, r = { day: d, revenue: 0, profit: 0, checks: 0, cash: 0, card: 0, debt: 0, off: 0, debt_in: 0, debt_out: 0, expenses: 0, loss: 0 }); return r }
       for (const s of db.sales) if (s.shop_id === shopId && !s.returned_at && s.created_at >= f && s.created_at < t) { const r = at(s.created_at), p = paysOf(s); r.revenue += s.total; r.profit! += s.total - (db.costs?.[s.id] ?? 0); r.checks++; r.cash += p.cash; r.card += p.card; r.debt += p.debt; r.off += s.discount ?? 0 }
       for (const p of db.payments) if (p.shop_id === shopId && p.at >= f && p.at < t) { const k = db.contacts.find((c) => c.id === p.contact_id)?.kind; if (k === 'customer') at(p.at).debt_in += p.amount; else if (k) at(p.at).debt_out += p.amount }
@@ -593,9 +718,30 @@ export function createLocalApi(): Api {
     async backup(shopId) {
       if (!isOwner(shopId)) throw new Error("Zaxira nusxani faqat do'kon egasi oladi")
       const own = <T extends { shop_id: string }>(l?: T[]) => (l ?? []).filter((x) => x.shop_id === shopId), s = shopOf(shopId)
-      return { shop: { name: s.name, shop_type: s.shop_type, phone: s.phone, address: s.address, settings: s.settings }, products: own(db.products), contacts: own(db.contacts), sales: own(db.sales), receipts: own(db.receipts), debt_payments: own(db.payments),
-        debt_adds: own(db.adds), installments: own(db.installments), expenses: own(db.expenses), shifts: own(db.shifts), stock_counts: own(db.counts), stock_logs: own(db.logs), activity: own(db.acts) }
+      const ss = own(db.sales), hh = own(db.shifts), sid = new Set(ss.map((x) => x.id)), hid = new Set(hh.map((x) => x.id))
+      return { manba: 'demo', costs: Object.fromEntries(Object.entries(db.costs ?? {}).filter(([k]) => sid.has(k))), cash_moves: (db.moves ?? []).filter((m) => hid.has(m.shift_id)), shop: { receipt_footer: s.receipt_footer, name: s.name, shop_type: s.shop_type, phone: s.phone, address: s.address, settings: s.settings }, products: own(db.products), contacts: own(db.contacts), sales: ss, receipts: own(db.receipts), debt_payments: own(db.payments),
+        debt_adds: own(db.adds), installments: own(db.installments), expenses: own(db.expenses), shifts: hh, stock_counts: own(db.counts), stock_logs: own(db.logs), activity: own(db.acts), web_products: web.keep(shopId), web_store: db.web?.stores.find((x) => x.shop_id === shopId) ?? null, web_orders: (db.web?.orders ?? []).filter((x) => x.shop_id === shopId) }
     },
+    async restore(shopId, data) { return tx(() => {
+      if (!isOwner(shopId)) throw new Error("Nusxadan faqat do'kon egasi tiklaydi")
+      if (data.manba !== 'demo') throw new Error("Bu nusxa bazaga ulangan saytdan olingan, namuna rejimida tiklanmaydi")
+      const rows = <T extends object>(k: string) => { const l = data[k] ?? []; if (!Array.isArray(l) || l.some((x) => !x || typeof x !== 'object')) throw new Error("Nusxa fayli buzilgan: " + k); return (l as T[]).map((x) => ({ ...x, shop_id: shopId })) }
+      const swap = <T extends { shop_id: string }>(cur: T[] | undefined, k: string) => [...(cur ?? []).filter((x) => x.shop_id !== shopId), ...rows<T>(k)]
+      const hadS = new Set(db.sales.filter((x) => x.shop_id === shopId).map((x) => x.id)), hadH = new Set((db.shifts ?? []).filter((x) => x.shop_id === shopId).map((x) => x.id))
+      db.products = swap(db.products, 'products'); db.contacts = swap(db.contacts, 'contacts'); db.sales = swap(db.sales, 'sales'); db.receipts = swap(db.receipts, 'receipts')
+      db.payments = swap(db.payments, 'debt_payments'); db.adds = swap(db.adds, 'debt_adds'); db.installments = swap(db.installments, 'installments'); db.expenses = swap(db.expenses, 'expenses')
+      db.shifts = swap(db.shifts, 'shifts'); db.counts = swap(db.counts, 'stock_counts'); db.logs = swap(db.logs, 'stock_logs')
+      db.costs = { ...Object.fromEntries(Object.entries(db.costs ?? {}).filter(([k]) => !hadS.has(k))), ...(data.costs as Record<string, number> ?? {}) }
+      db.moves = [...(db.moves ?? []).filter((m) => !hadH.has(m.shift_id)), ...((data.cash_moves as CashMove[] ?? []) as (CashMove & { shift_id: string })[])]
+      // Faoliyat tarixi o'chirilmaydi: hozirgisi qoladi, nusxadagi yo'qlari qo'shiladi
+      const has = new Set((db.acts ?? []).map((a) => a.id)); db.acts = [...(db.acts ?? []), ...rows<ActivityRow & { shop_id: string }>('activity').filter((a) => !has.has(a.id))].sort((a, b) => a.created_at.localeCompare(b.created_at))
+      const sh = shopOf(shopId), d = (data.shop ?? {}) as Partial<Shop>
+      for (const k of ['name', 'phone', 'address', 'receipt_footer', 'settings'] as const) if (d[k] !== undefined) (sh as unknown as Record<string, unknown>)[k] = d[k]
+      web.back(shopId, data.web_products)
+      db.nextNo[shopId] = Math.max(db.nextNo[shopId] ?? 1, ...db.sales.filter((x) => x.shop_id === shopId).map((x) => x.number + 1))
+      act(shopId, 'zaxira', 'Zaxira nusxadan tiklandi' + (data.sana ? ': ' + String(data.sana).slice(0, 10).split('-').reverse().join('.') : ''))
+      return { products: rows('products').length, contacts: rows('contacts').length, sales: rows('sales').length }
+    }) },
     async sellInstallment(shopId, lines, contactId, down, downMethod, months, first, sid) {
       if (!contactId) throw new Error('Muddatli sotuvda mijozni tanlang')
       if (months < 1 || months > 36) throw new Error("Muddat 1 oydan 36 oygacha bo'lishi kerak")
@@ -638,7 +784,7 @@ export function createLocalApi(): Api {
       const by = new Map<string, StaffStat>()
       for (const m of db.members) if (m.shop_id === shopId && m.active) {
         const name = db.users.find((u) => u.id === m.user_id)?.name ?? m.full_name ?? 'Xodim'
-        by.set(name, { name, role: m.role === 'owner' ? "Do'kon egasi" : 'Sotuvchi', sales: 0, checks: 0, items: 0, off: 0, back: 0 })
+        by.set(name, { name, role: jobName(m.role, m.job), sales: 0, checks: 0, items: 0, off: 0, back: 0 })
       }
       for (const s of db.sales) {
         const t = Date.parse(s.created_at)
@@ -682,63 +828,12 @@ export function createLocalApi(): Api {
     async aiLog(shopId, what, who) { (db.aiLogs ??= []).unshift({ id: id(), shop_id: shopId, what, who, created_at: now() }); save() },
     async aiLogs(shopId) { return (db.aiLogs ?? []).filter((l) => l.shop_id === shopId && tk(l.created_at) === tashkentToday()) },
 
-    async createBranch(shopId, name, address) {
-      const s = shopOf(shopId), u = need()
-      if (!isOwner(shopId)) throw new Error("Filialni faqat do'kon egasi ochadi")
-      if (s.parent_id) throw new Error("Filial bosh do'kondan ochiladi")
-      if (planOf(s) < 3) throw new Error('Filiallar 3-versiyada ishlaydi')
-      if (!name.trim()) throw new Error('Filial nomini yozing')
-      const b: Shop = { ...s, id: id(), name: name.trim(), address: address.trim() || null, device_limit: 3, parent_id: s.id, settings: { ...(s.settings ?? {}) } }
-      db.shops.push(b); db.members.push({ shop_id: b.id, user_id: u.id, role: 'owner', full_name: u.name, phone: u.phone, active: true }); save(); return b.id
-    },
-    async transfer(from, to, items) {
-      tx(() => {
-        const a = shopOf(from), b = shopOf(to)
-        if (!isOwner(from) || !isOwner(to)) throw new Error("Ko'chirishni faqat do'kon egasi qiladi")
-        if (from === to || (a.parent_id ?? a.id) !== (b.parent_id ?? b.id)) throw new Error("Faqat o'z filiallaringiz orasida ko'chiriladi")
-        if (planOf(a) < 3) throw new Error('Filiallar 3-versiyada ishlaydi')
-        if (!items.length) throw new Error('Tovar tanlanmagan')
-        let total = 0; const rows: Transfer['items'] = []
-        for (const r of items) {
-          const p = db.products.find((x) => x.id === r.product_id && x.shop_id === from); if (!p) throw new Error('Mahsulot topilmadi')
-          if (!(r.qty > 0) || r.qty > p.stock) throw new Error(`${p.name} yetarli emas. Omborda: ${fmtQty(p.stock, p.unit)}`)
-          p.stock -= r.qty; log(from, p, 'kochdi', -r.qty, null, b.name + ' ga')
-          let t = db.products.find((x) => x.shop_id === to && x.unit === p.unit && ((p.barcode && x.barcode === p.barcode) || (x.name.toLowerCase() === p.name.toLowerCase() && x.size === p.size && x.color === p.color)))
-          if (t) t.stock += r.qty; else { t = { ...p, id: id(), shop_id: to, stock: r.qty }; db.products.push(t) }
-          log(to, t, 'kochdi', r.qty, null, a.name + ' dan')
-          total += r.qty * p.buy_price; rows.push({ name: p.name + (p.size ? ' ' + p.size : ''), unit: p.unit, qty: r.qty })
-        }
-        ;(db.transfers ??= []).unshift({ id: id(), from_shop: from, to_shop: to, items: rows, total: Math.round(total), created_at: now() })
-      })
-    },
-    async transfers(shopId) { return (db.transfers ?? []).filter((t) => t.from_shop === shopId || t.to_shop === shopId).slice(0, 50) },
-    async networkReport(shopId, from, to) {
-      const me0 = shopOf(shopId), root = me0.parent_id ?? me0.id
-      if (planOf(me0) < 3) throw new Error('Umumiy hisobot 3-versiyada ishlaydi')
-      const list = db.shops.filter((s) => (s.id === root || s.parent_id === root) && isOwner(s.id))
-      const inR = (iso: string) => { const t = Date.parse(iso); return t >= from.getTime() && t < to.getTime() }
-      const days = new Map<string, { day: string; revenue: number; profit: number; checks: number }>(), top = new Map<string, { name: string; unit: string; qty: number; revenue: number; profit: number }>()
-      const shops = list.map((h) => {
-        const ss = db.sales.filter((s) => s.shop_id === h.id && !s.returned_at && inR(s.created_at)), n = { cash: 0, card: 0, debt: 0, off: 0, revenue: 0, cost: 0 }
-        for (const s of ss) {
-          const p = paysOf(s), cost = db.costs?.[s.id] ?? 0; n.cash += p.cash; n.card += p.card; n.debt += p.debt; n.off += s.discount ?? 0; n.revenue += s.total; n.cost += cost
-          const d = days.get(tk(s.created_at)) ?? { day: tk(s.created_at), revenue: 0, profit: 0, checks: 0 }; d.revenue += s.total; d.profit += s.total - cost; d.checks++; days.set(d.day, d)
-          for (const i of s.items) { const k = i.name + '|' + i.unit, t = top.get(k) ?? { name: i.name, unit: i.unit, qty: 0, revenue: 0, profit: 0 }; t.qty += i.qty; t.revenue += i.total; t.profit += i.total - (i.buy != null ? i.buy * i.qty : s.total ? cost * i.total / s.total : 0); top.set(k, t) }
-        }
-        const ps = db.products.filter((p) => p.shop_id === h.id)
-        return { id: h.id, name: h.name, address: h.address, main: h.id === root, ...n, cost: Math.round(n.cost), checks: ss.length, expenses: (db.expenses ?? []).filter((e) => e.shop_id === h.id && inR(e.created_at)).reduce((a, e) => a + e.amount, 0),
-          stock_value: Math.round(ps.reduce((a, p) => a + Math.max(0, p.stock) * p.buy_price, 0)), low: ps.filter((p) => p.stock <= p.min_stock).length,
-          debts: db.contacts.filter((c) => c.shop_id === h.id && c.kind === 'customer' && c.balance > 0).reduce((a, c) => a + c.balance, 0) }
-      })
-      return { shops: shops.sort((a, b) => Number(b.main) - Number(a.main) || b.revenue - a.revenue), days: [...days.values()].map((d) => ({ ...d, profit: Math.round(d.profit) })).sort((a, b) => a.day.localeCompare(b.day)),
-        top: [...top.values()].map((t) => ({ ...t, profit: Math.round(t.profit) })).sort((a, b) => b.revenue - a.revenue).slice(0, 20) }
-    },
 
-    async adminSetSettings(p) { if (Math.min(p.p1, p.p2, p.p3) <= 0) throw new Error('Narxlarni kiriting'); db.pay = p; save() },
+    async adminSetSettings(p) { if (Math.min(p.p1, p.p2, p.p3) <= 0) throw new Error('Narxlarni kiriting'); db.pay = { ...db.pay, ...p }; save() },
     async isAdmin() { return localStorage.getItem('ombor-demo-admin') === '1' }, // faqat namuna rejimida sinash uchun
     async adminShops() {
       const sum = (sid: string, days: number) => { const from = Date.parse(tashkentToday()) - 5 * 3600000 - (days - 1) * 86400000, l = db.sales.filter((x) => x.shop_id === sid && !x.returned_at && Date.parse(x.created_at) >= from); return { n: l.length, t: l.reduce((a, x) => a + x.total, 0) } }
-      return db.shops.map((s) => ({ ...s, today_total: sum(s.id, 1).t, today_count: sum(s.id, 1).n, month_total: sum(s.id, 30).t, products: db.products.filter((p) => p.shop_id === s.id).length,
+      return db.shops.map((s) => ({ ...s, today_total: sum(s.id, 1).t, today_count: sum(s.id, 1).n, month_total: sum(s.id, 30).t, products: db.products.filter((p) => p.shop_id === s.id && !p.archived).length,
         last_seen: db.devices.filter((d) => d.shop_id === s.id).map((d) => d.last_seen).sort().pop() ?? null, device_count: db.devices.filter((d) => d.shop_id === s.id).length, parent_name: db.shops.find((x) => x.id === s.parent_id)?.name ?? null,
         owner_phone: db.members.find((m) => m.shop_id === s.id && m.role === 'owner')?.phone ?? null }))
     },
@@ -751,7 +846,8 @@ export function createLocalApi(): Api {
     async adminDecide(rid, ok, reason) {
       const r = (db.requests ?? []).find((x) => x.id === rid); if (!r || r.status !== 'pending') throw new Error("So'rov topilmadi yoki allaqachon ko'rib chiqilgan")
       const s = db.shops.find((x) => x.id === r.shop_id)
-      if (ok && s) {
+      if (r.kind === 'web') web.decide(r, ok, reason)
+      else if (ok && s) {
         if (r.kind === 'device') s.device_limit += r.amount
         else if (r.kind === 'plan') s.plan = Math.min(3, Math.max(s.plan ?? 1, r.amount))
         else if (r.kind === 'ai') s.ai_until = plusMonths(s.ai_until, r.amount)
@@ -779,6 +875,7 @@ export function createLocalApi(): Api {
     async adminBlock(shopId, blocked) { const s = shopOf(shopId); s.blocked = blocked; syncBranches(s); save() },
     async adminAddDeviceSlot(shopId, count) { const s = db.shops.find((x) => x.id === shopId); if (s) s.device_limit = Math.max(1, s.device_limit + count); save() },
   }
+  return out
 }
 
 // Namuna rejimidagi yordamchi: internetsiz, shu brauzerdagi haqiqiy raqamlardan javob beradi. Haqiqiy AI baza ulangach ishlaydi.

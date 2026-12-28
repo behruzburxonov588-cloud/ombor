@@ -316,7 +316,6 @@ h1 { letter-spacing: -.022em; text-wrap: balance } h2 { text-wrap: balance }
 /* Sotildi oynasi: belgi, keyin qaytim, keyin tugmalar */
 .checkout.done > :nth-child(n+3):not(.done-ic) { animation: page .28s .12s var(--ease) backwards } .checkout.done > .done-change { animation: chg .42s .16s cubic-bezier(.3,1.4,.5,1) backwards } @keyframes chg { from { transform: scale(.88); opacity: 0 } } .checkout.done > .btn { animation-delay: .22s }
 /* Xabar, ochiladigan joylar, chiziqlar */
-.toast { animation: tin .3s cubic-bezier(.2,1.2,.4,1) } .toast svg { animation: qpop .34s .08s cubic-bezier(.3,1.6,.5,1) backwards } .toast.err { animation: tin .3s cubic-bezier(.2,1.2,.4,1), shake .32s .28s ease-in-out } @keyframes tin { from { transform: translateY(18px) scale(.96); opacity: 0 } } @keyframes shake { 25% { transform: translateX(-5px) } 75% { transform: translateX(5px) } }
 .lb-opt[open] > .lb-set { animation: pkIn .22s var(--ease) } .sn-pop { transform-origin: top; animation: pkIn .18s var(--ease) }
 .split i { transform-origin: left } .split i { animation: grx .5s var(--ease) } @keyframes grx { from { transform: scaleX(0) } }
 .hm-q a, .mn-g > a, .mn-g > button { transition: border-color .16s, transform .12s, box-shadow .16s } .hm-q a:active, .mn-g > a:active, .mn-g > button:active, .day-strip button:active { transform: scale(.98) } .hm-q a i, .mn-g i { transition: transform .2s var(--ease) } @media (hover: hover) { .hm-q a:hover i, .mn-g > a:hover i { transform: scale(1.08) } .tile > .thumb img { transition: transform .3s var(--ease) } .tile:hover > .thumb img { transform: scale(1.05) } }
@@ -329,3 +328,86 @@ h1 { letter-spacing: -.022em; text-wrap: balance } h2 { text-wrap: balance }
 .stat2 .s2-ic { flex: 0 0 36px !important; width: 36px; height: 36px }
 [data-theme="tun"] .s2-grp button.on b, [data-theme="tun"] .lb-tg.sel { color: #C9C5FF }
 [data-theme="tun"] .head .btn.ok { background: #4F46E5; border-color: #4F46E5 }
+
+/* Qolmagan tovar: ko'rinadi, lekin sotilmaydi */
+.tile.gone > .thumb, .tile.gone .nm, .tile.gone .pr { opacity: .5 } .tile.gone > .thumb { filter: grayscale(1) } .tile.gone { background: var(--card2, var(--card)); box-shadow: none }
+.t-gone { position: absolute; z-index: 2; top: 8px; left: 8px; padding: 4px 10px; border-radius: 99px; background: #B42318; color: #fff; font-size: 12.5px; font-weight: 650 } .tile.gone .t-ent { display: none }
+.wg-q button:disabled { opacity: .4; cursor: not-allowed; border-color: var(--line); background: none }
+.ln-no { color: var(--red); font-size: 13px; font-weight: 650; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; margin-top: 2px } .ln-no button { border: 0; background: var(--red-l); color: var(--red); font: inherit; border-radius: 8px; padding: 5px 10px; min-height: 32px; cursor: pointer }
+/* Xabar: tepada, bitta, ixcham. Bosishga xalaqit bermaydi */
+.toasts { top: 18px; bottom: auto !important; left: 0; right: 0; transform: none; align-items: center; padding: 0 14px; pointer-events: none }
+.toast, .toast.ok, .toast.err { max-width: 460px; padding: 9px 18px 9px 9px; gap: 11px; border-radius: 16px; background: var(--card); color: var(--ink); border: 1px solid var(--line2); box-shadow: 0 14px 36px rgba(17,24,39,.18), 0 2px 6px rgba(17,24,39,.08); font-size: 15px; font-weight: 600; line-height: 1.35; animation: tin .28s cubic-bezier(.2,1.1,.4,1) }
+.toast i { flex: 0 0 auto; width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; background: var(--teal-l); color: var(--teal-d) } .toast.err i { background: var(--red-l); color: var(--red) }
+@keyframes tin { from { transform: translateY(-16px) scale(.97); opacity: 0 } }
+body:has(.pr-pill) .toasts { top: 74px } @media (max-width: 860px) { .toasts { top: calc(72px + env(safe-area-inset-top)) } body:has(.pr-pill) .toasts { top: calc(124px + env(safe-area-inset-top)) } }
+
+/* ===== Tasdiqlash, qaytarish, tiklash, arxiv ===== */
+.ask-t { margin: 0; color: var(--muted); line-height: 1.55 }
+.vh { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden } label.btn { position: relative; cursor: pointer } label.btn:focus-within { outline: 2px solid var(--blue); outline-offset: 2px } label.btn.off { opacity: .55; pointer-events: none }
+.rt-all { align-self: flex-start }
+.rt-l, .ar-l { display: flex; flex-direction: column; gap: 8px }
+.rt-r { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 14px; transition: border-color .16s, background-color .16s } .rt-r.on { border-color: var(--red); background: var(--red-l) }
+.rt-n { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px } .rt-n b { overflow-wrap: anywhere } .rt-n small { color: var(--muted) } .rt-r.on .rt-n small { color: var(--ink) }
+.rt-q { display: flex; align-items: center; gap: 6px; flex: none } .rt-q .qb { width: 44px; height: 44px } .rt-q .fld { width: 68px; min-height: 44px; text-align: center; padding: 0 6px }
+.rt-sum { display: flex; flex-direction: column; gap: 8px } .rt-sum > div { display: flex; justify-content: space-between; gap: 12px } .rt-sum small { color: var(--muted); line-height: 1.5 }
+.rt-sum .big { padding: 14px 16px; border-radius: 14px; background: var(--card2); border: 1px solid var(--line); align-items: baseline } .rt-sum .big b { font-size: 22px }
+.rt-r.get { border-color: var(--teal); background: var(--card2) } .ex-s { display: flex; flex-direction: column; gap: 10px } .ex-s h3 { margin: 0; font-size: 16px } .ex-s + .ex-s { padding-top: 18px; border-top: 1px solid var(--line) } .so-l button > span:first-child:not(:only-child) { flex: none } .so-l button:disabled { opacity: .5; cursor: not-allowed }
+.rt-bad { margin: 0; color: var(--red); font-weight: 600 }
+.bk-f { display: flex; flex-direction: column; gap: 8px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card2) } .bk-f > span { color: var(--muted); line-height: 1.5 } .bk-f .row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 4px }
+.formula.f4 { flex-direction: column } .formula.f4 > i { display: none } .formula.f4 span { flex-direction: row; align-items: baseline; gap: 10px } .formula.f4 span small { flex: 0 0 82px } .formula.f4 span em { margin-left: auto }
+.pf-net { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line) } .pf-net span { display: flex; flex-direction: column; gap: 2px } .pf-net small { color: var(--muted) } .pf-net > b { font-size: 20px; white-space: nowrap; color: var(--teal-d) } .pf-net.neg > b { color: var(--red) }
+/* ===== Telefonda: sarlavha bir qatorda, tugmalar barmoqqa qulay ===== */
+@media (max-width: 860px) {
+  .head > .back + div { flex: 1 1 0; min-width: min(60%, 220px) }
+  .main .btn, .main .chip, .modal .btn, .drawer .btn { min-height: 42px !important }
+  .main .qb, .modal .qb, .drawer .qb { min-width: 40px; min-height: 40px }
+  .toolbar.prt > .pr-ar { flex: none; width: 48px !important; padding: 0 !important } .pr-ar span { display: none }
+  .dbt-dr .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto } .dbt-dr .tabs button { padding: 0 6px; font-size: 13.5px; white-space: nowrap }
+}
+@media (max-width: 860px) {
+  .main .tabs a, .main .tabs button { min-height: 40px }
+  .main .seg2 button { min-height: 40px }
+  .recv-step { display: none }
+  .main .cu-open { min-height: 40px; display: inline-flex; align-items: center }
+  .main .sec-h a { min-height: 40px; display: inline-flex; align-items: center }
+  .toolbar.prt { grid-template-columns: minmax(0, 1fr) auto auto !important }
+  .toolbar.prt:not(:has(> .btn)) { grid-template-columns: minmax(0, 1fr) !important }
+}
+@media (max-width: 370px) {
+  .subnav > a, .subnav .sn-more > button { padding-left: 4px !important; padding-right: 4px !important; font-size: 12.5px !important } .subnav .sn-more > button { min-width: 52px }
+  .toolbar.prt > .btn:not(.pr-ar) { width: 48px; padding: 0; font-size: 0; gap: 0 }
+}
+@media (min-width: 861px) and (max-width: 1240px) { .toolbar.prt > .pr-ar { width: 44px; padding: 0 } .pr-ar span { display: none } }
+@media (max-width: 370px) { .toolbar.prt > .btn:not(.pr-ar) { width: 48px !important; padding: 0 !important } .prt-n { white-space: nowrap } }
+[data-theme="tun"] .recv-step { background: #4F46E5; color: #fff }
+@media (max-width: 400px) { .ph-find { flex-wrap: wrap } .ph-find .btn { flex: 1 1 100% } .ph-find span { min-width: 0 } }
+[data-theme="tun"] .avatar { background: #4F46E5; color: #fff }
+[data-theme="tun"] .photo-mini .thumb:not(:has(img)), [data-theme="tun"] .thumb[style*="dashed"] { filter: none; background: #232838 !important; border-color: #4A5270 !important; color: #B4AFFF }
+[data-theme="tun"] .st-rank.first { background: #4F46E5; border-color: #4F46E5 }
+.pr-wrap { z-index: 95 }
+
+/* Idishdagi tovar hajmi: 0,5 l, 1,5 l, 500 g */
+.vol { display: grid; gap: 12px; padding: 16px; border-radius: 16px; background: var(--card2) }
+.vol-h { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px } .vol-h > b { font-size: 16px }
+.vol-t { display: flex; padding: 3px; border-radius: 12px; background: var(--card) } .vol-t button { min-height: 38px; padding: 0 16px; border: 0; border-radius: 9px; background: none; color: var(--ink2); font: inherit; font-weight: 650; cursor: pointer } .vol-t .on { background: var(--blue); color: #fff }
+.vol-c { display: flex; flex-wrap: wrap; gap: 8px } .vol-c button { display: inline-flex; align-items: center; gap: 6px; min-height: 46px; padding: 0 16px; border: 1.5px solid var(--line2); border-radius: 12px; background: var(--card); color: var(--ink); font: inherit; font-weight: 700; font-variant-numeric: tabular-nums; cursor: pointer; transition: scale .12s, background-color .15s } .vol-c button:active { scale: .95 } .vol-c .on { border-color: var(--teal); background: var(--teal-l); color: var(--teal-d) } .vol-c .fld { width: 150px; min-height: 46px }
+.vol-l { display: grid; gap: 8px } .vol-r { display: grid; grid-template-columns: 74px 110px minmax(0, 1fr) minmax(0, 1fr) 92px 40px; gap: 10px; align-items: end; padding: 12px 14px; border-radius: 14px; background: var(--card); animation: vol-in .25s var(--ease, ease-out) } .vol-r > b { align-self: center; font-size: 18px; font-weight: 800; white-space: nowrap } .vol-r .mi, .vol-r .fld { min-height: 48px } .vol-r .qb { align-self: center }
+.vol-g { align-self: center; font-weight: 700; color: var(--teal-d); white-space: nowrap } .vol-g small { display: block; font-size: 12px; font-weight: 600; color: var(--muted) } .vol-g.bad { color: var(--red) }
+.vol-o { justify-self: start; align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 14px; border: 0; border-radius: 12px; background: var(--card2); color: var(--blue); font: inherit; font-weight: 650; text-align: left; cursor: pointer }
+.vol-n { margin: 0; font-size: 14px; color: var(--ink2) } .vol-add { min-height: 54px; justify-self: end; align-self: flex-end }
+.recv-grid.vols { grid-template-areas: "pn pn pn pn pn pn" !important } .recv-grid.vols > :not(.rg-pn):not(label.rg-var) { display: none } .recv-grid.vols:has(> label.rg-var) { grid-template-areas: "pn pn pn pn var var" !important }
+@keyframes vol-in { from { opacity: 0; transform: translateY(-6px) } }
+@media (max-width: 700px) { .vol { padding: 14px 12px } .vol-r { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; position: relative } .vol-r > b { grid-column: 1; min-height: 40px; display: flex; align-items: center } .vol-r > .qb { position: absolute; right: 10px; top: 10px } .vol-r > .lb:nth-of-type(1) { grid-column: 1 / -1 } .vol-r > .vol-g { position: absolute; right: 62px; top: 12px; text-align: right } .recv-grid.vols { grid-template-areas: "pn pn" !important } .recv-grid.vols:has(> label.rg-var) { grid-template-areas: "pn pn" "var var" !important } }
+@media (prefers-reduced-motion: reduce) { .vol-r { animation: none } }
+
+/* Soddalashtirish: kam kerak bo'ladigani yig'ilgan turadi */
+.mn-g .sw { position: relative !important } .mn-g .sw i { position: absolute; width: auto; height: auto; border-radius: 99px; background: var(--line2) } .mn-g .sw input:checked + i { background: var(--teal) }
+.mn-more { margin-top: 16px } .mn-more > summary, .recv-who > summary { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 18px; cursor: pointer; list-style: none } .mn-more > summary::-webkit-details-marker, .recv-who > summary::-webkit-details-marker { display: none } .mn-more > summary { border: 1px solid var(--line); border-radius: 16px; background: var(--card) } .mn-more summary > span, .recv-who summary > span { flex: 1; min-width: 0 } .mn-more summary b, .recv-who summary b { display: block; font-size: 15px; font-weight: 600 } .mn-more summary small, .recv-who summary small { display: block; font-size: 13px; color: var(--muted) } .mn-more summary svg:last-child, .recv-who summary svg:last-child { transition: rotate .2s } .mn-more[open] summary svg:last-child, .recv-who[open] summary svg:last-child { rotate: 180deg } .mn-more .mn-g { margin-top: 12px }
+.recv-who > .recv-sup { padding: 4px 20px 20px; margin: 0; border: 0; box-shadow: none; background: none }
+.hm-q { grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)) !important } .hm-hero { position: relative; overflow: hidden } .hm-hero > :not(.bz-g, .bz-f, .hm-art) { position: relative; z-index: 2 } .hm-hero > .bz-g { --gw: 520px } .hm-hero:has(.bz-g) { padding-top: 78px } .hm-art { position: absolute; z-index: 1; right: 10px; bottom: 4px; width: min(37%, 176px) } .side > .bz-g { display: none; --gw: 430px } @media (min-width: 861px) { .side:has(> .bz-g) { padding-top: 72px } .side > .bz-g { display: block } }
+@media (max-width: 640px) { .recv-btns { display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; gap: 8px } .recv-btns .btn.ok { order: -1 } .hm-2:has(> :only-child) { display: block } }
+
+/* Panelda fasl belgisi: faqat sarlavha yonida, bo'sh sahifada va kirishda. Kassada yo'q, savdoga xalaqit bermaydi */
+.empty2-ic { position: relative } .empty2-ic > .bz-m { position: absolute; right: -10px; bottom: -6px; width: 30px; height: 30px; margin: 0 } .lg3 > .bz-g { --gw: 640px } @media (max-width: 860px) { .lg3:has(> .bz-g) { padding-top: 88px } .lg3 > .bz-g { --gw: 480px } }
+.lg3 > :is(.lg3-top, .lg3-card, .lg3-foot) { z-index: 4 }
+@media (max-width: 520px) { .on-slug > i { font-size: 13.5px; letter-spacing: -.02em } }

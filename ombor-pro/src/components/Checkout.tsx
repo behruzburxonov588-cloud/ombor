@@ -1,25 +1,27 @@
 import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
-import { api, errText } from '../lib/api'
+import { api, errText, lost } from '../lib/api'
+import { keepSale } from '../lib/offline'
 import type { CartLine, Contact, CustomerStat, Off, PayMethod, Sale } from '../lib/types'
 import { formatPhone, matchPerson, money, parseMoney, parseNum, qty, unitLabel } from '../lib/format'
 import { useKind, describe } from '../lib/kind'
 import { useShop } from '../session'
 import { useToast } from './Toast'
 import { Icon } from './Icon'
+import { ask } from './Ask'
 import { printSale } from './Receipt'
 import { Thumb } from './Thumb'
 import { Picker } from './Picker'
 import { isDesktop } from '../lib/scanner'
 import { v2On } from '../lib/plan'
 import { bonusCfg, bonusPct, level } from '../lib/bonus'
-import { lineSum, offSum, spread, useHeld, type Held } from '../lib/cart'
+import { inLines, lineSum, offSum, r3, spread, useHeld, type Held } from '../lib/cart'
 import { PAY_NAME, paysOf } from '../lib/pay'
 import type { ReceiptPlan } from './Receipt'
 import { autoPrint as isAuto } from '../lib/printer'
 import { addDays, DueField } from './DueField'
 import { DatePick } from './DateField'
 
-export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLines: (l: CartLine[] | ((c: CartLine[]) => CartLine[])) => void; onSold: () => void }) {
+export function Checkout({ lines, setLines, stocks, onFail, onSold }: { stocks: Map<string, number>; onFail: () => void; lines: CartLine[]; setLines: (l: CartLine[] | ((c: CartLine[]) => CartLine[])) => void; onSold: () => void }) {
   const { shop, user } = useShop()
   const kind = useKind()
   const toast = useToast()
@@ -52,7 +54,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const [cust, setCust] = useState('')
   const [newCust, setNewCust] = useState('')
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ sale: Sale; change: number; plan?: ReceiptPlan } | null>(null)
+  const [done, setDone] = useState<{ sale: Sale; change: number; plan?: ReceiptPlan; off?: boolean } | null>(null)
   // Sotuvdan keyin chek o'zi chiqishi odatda o'chiq: Sozlamalar → Uskunalar da yoqiladi
   const autoPrint = isAuto()
   // Yangi tovar qo'shilishi bilan muvaffaqiyat oynasi yopiladi
@@ -124,7 +126,14 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const waiting = held.length > 0 && <div className="held" aria-label="Kutib turgan savatlar"><small>Kutib turibdi</small>{held.map((h) => (
     <button key={h.id} onClick={() => recall(h.id)} title={h.lines.map((l) => l.product.name).join(', ')}><Icon name="clock" size={16} /><span><b className="num">{money(heldSum(h))} so'm</b><small className="num">{h.cust ? h.cust.name : h.lines[0].product.name}{h.lines.length > 1 ? ` +${h.lines.length - 1}` : ''} · {hhmm(h.at)}</small></span></button>))}</div>
 
+  // Ombordagidan ko'p sotilmaydi
+  const stockOf = (l: CartLine) => stocks.get(l.product.id) ?? l.product.stock
+  const maxOf = (i: number) => Math.max(0, r3(stockOf(lines[i]) - inLines(lines, lines[i].product.id) + lines[i].qty))
+  const noMore = (i: number) => toast(`${lines[i].product.name}: faqat ${qty(stockOf(lines[i]), lines[i].product.unit)} bor`, 'err')
+  const short = lines.some((l) => inLines(lines, l.product.id) > stockOf(l))
   const setQty = (i: number, q: number) => {
+    // Kamaytirish har doim mumkin, ko'paytirish bor miqdorigacha
+    if (q > lines[i].qty) q = Math.max(lines[i].qty, Math.min(q, maxOf(i)))
     const next = [...lines]
     if (q <= 0) next.splice(i, 1); else next[i] = { ...next[i], qty: Math.round(q * 1000) / 1000 }
     setLines(next)
@@ -135,7 +144,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
   const owes = method === 'debt' || method === 'inst' || (method === 'mix' && mixN.debt > 0)
   const debtor = cust ? customers.find((c) => c.id === cust) : undefined
   const willEarn = v2 && bcust ? Math.floor((total - debtPart) * bonusPct(shop, bcust.spent) / 100) : 0
-  const stop = (method === 'cash' && g < total) || (method === 'debt' && total > 0 && init >= total) || (method === 'inst' && down >= total) || (method === 'mix' && mixSum !== total)
+  const stop = short || (method === 'cash' && g < total) || (method === 'debt' && total > 0 && init >= total) || (method === 'inst' && down >= total) || (method === 'mix' && mixSum !== total)
 
   async function pay() {
     if (!lines.length || lock.current || stop) return
@@ -152,7 +161,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         if (!contactId) throw new Error(method === 'inst' ? 'Kim muddatli olayotganini tanlang' : 'Kim qarzga olayotganini tanlang')
       }
       const giv = method === 'cash' && picked ? Math.max(g, total) : null
-      let plan: ReceiptPlan | undefined
+      let plan: ReceiptPlan | undefined, off = false
       let r: { id: string; number: number; total: number; earned?: number; balance?: number | null }
       // Boshlang'ich to'lovli qarz = naqd/karta va qarzga bo'lingan chek
       const m: PayMethod = method === 'debt' && init > 0 ? 'mix' : method === 'inst' ? 'debt' : method
@@ -168,7 +177,11 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         const x = await api.sellInstallment(shop.id, sold, contactId!, down, downM, months, first, id)
         r = x; plan = { down, downMethod: downM, months, monthly: x.monthly, first }
       } else {
-        r = await api.sell(shop.id, sold, m, contactId, giv, { pays, bonus, due: dueOn, note: memo, id })
+        const extra = { pays, bonus, due: dueOn, note: memo, id }, plain = debtPart === 0 && !bonus
+        // Internet yo'q bo'lsa naqd va karta savdosi navbatga yoziladi. Qarz va bonus uchun mijozning yangi hisobi kerak, shuning uchun kutiladi
+        const later = () => { if (!plain) throw new Error("Internet yo'q. Qarzga yoki bonus bilan sotish uchun internet kerak, naqd va karta ishlayveradi"); keepSale({ id, shop: shop.id, user: user.id, at: new Date().toISOString(), lines: sold, method: m, contact: contactId, given: giv, extra, total }); off = true; return { id, number: 0, total } }
+        if (api.mode !== 'demo' && !navigator.onLine) r = later()
+        else try { r = await api.sell(shop.id, sold, m, contactId, giv, extra) } catch (e) { if (!lost(e)) throw e; r = later() }
       }
       const sale: Sale = {
         id: r.id, number: r.number, pay_method: m, total: r.total, given: giv, created_at: new Date().toISOString(),
@@ -177,12 +190,12 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         items: lines.map((l, i) => ({ name: l.product.name + (l.product.size ? ' ' + l.product.size : ''), unit: l.product.unit, qty: l.qty, price: l.price, total: sums[i] })),
       }
       tryId.current = { key: '', id: '' }
-      setDone({ sale, change: giv && giv > total ? giv - total : 0, plan })
+      setDone({ sale, change: giv && giv > total ? giv - total : 0, plan, off })
       setBcust(null); setBq(''); setMix({ cash: '', card: '', debt: '' })
       setLines([]); setNewCust(''); setCust(''); setCustPhone(''); setDownTxt(''); setNote(''); setDue(addDays(30)); setMethod('cash')
       if (autoPrint) void printSale(sale, shop, plan, true)
       onSold(); window.dispatchEvent(new Event('ombor-sold'))
-    } catch (e) { toast(errText(e), 'err') } finally { lock.current = false; setBusy(false) }
+    } catch (e) { toast(errText(e), 'err'); onFail() } finally { lock.current = false; setBusy(false) }
   }
 
   useEffect(() => {
@@ -208,7 +221,8 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
     <aside className="card pad col-side sticky checkout done" id="savat" aria-live="polite">
       {waiting}
       <div className="done-ic"><svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" pathLength={1} /></svg></div>
-      <div style={{ textAlign: 'center' }}><h2 style={{ fontSize: 24 }}>Sotildi</h2><div className="muted num">Chek #{done.sale.number} · {money(done.sale.total)} so'm · {done.plan ? 'muddatli' : PAY_NAME[done.sale.pay_method].toLowerCase()}</div></div>
+      <div style={{ textAlign: 'center' }}><h2 style={{ fontSize: 24 }}>Sotildi</h2><div className="muted num">{done.off ? "Internetsiz saqlandi" : `Chek #${done.sale.number}`} · {money(done.sale.total)} so'm · {done.plan ? 'muddatli' : PAY_NAME[done.sale.pay_method].toLowerCase()}</div></div>
+      {done.off && <div className="pn-n"><Icon name="clock" size={18} /><span>Internet kelganda o'zi bazaga yoziladi. Chek raqami o'shanda beriladi.</span></div>}
       {done.change > 0
         ? <div className="done-change"><small>Mijozga qaytaring</small><b className="num">{money(done.change)} <span>so'm</span></b><small className="num">berdi {money(done.sale.given ?? 0)}</small></div>
         : done.sale.pay_method !== 'debt' && done.sale.pay_method !== 'mix' && <div className="done-change"><small>To'landi</small><b className="num">{money(done.sale.total)} <span>so'm</span></b></div>}
@@ -244,7 +258,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
 
   return (
     <aside className="card pad col-side sticky checkout" id="savat">
-      <div className="head"><h2>Savat{lines.length ? <span className="muted" style={{ fontWeight: 500 }}> · {lines.length}</span> : ''}</h2>{lines.length > 0 && <div className="ck-acts"><button className="btn soft" disabled={busy} onClick={hold} title="Savatni chetga qo'yib, keyingi mijozga sotish"><Icon name="clock" size={16} />Kutib tursin</button><button className="btn ghost" style={{ color: 'var(--red)' }} disabled={busy} onClick={() => confirm("Savat tozalansinmi?") && setLines([])}>Tozalash</button></div>}</div>
+      <div className="head"><h2>Savat{lines.length ? <span className="muted" style={{ fontWeight: 500 }}> · {lines.length}</span> : ''}</h2>{lines.length > 0 && <div className="ck-acts"><button className="btn soft" disabled={busy} onClick={hold} title="Savatni chetga qo'yib, keyingi mijozga sotish"><Icon name="clock" size={16} />Kutib tursin</button><button className="btn ghost" style={{ color: 'var(--red)' }} disabled={busy} onClick={async () => { if (await ask({ title: 'Savat tozalansinmi?', text: `${lines.length} ta tovar savatdan olinadi. Omborga ta'sir qilmaydi.`, ok: 'Tozalash', danger: true })) setLines([]) }}>Tozalash</button></div>}</div>
       {waiting}
       <div className="cart-lines">
       {!lines.length && <ol className="steps">
@@ -258,16 +272,16 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
           <Thumb p={l.product} size={40} />
           <div className="ln-i">
             <div className="nm">{l.product.name}</div>
-            <div className="muted num" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{describe(kind, l.product) ? describe(kind, l.product) + ' · ' : ''}{money(l.price)}{l.product.unit !== 'dona' ? ' / ' + unitLabel(l.product.unit) : ''}{l.qty <= l.product.stock && <span className="ln-left"> · qoladi {qty(l.product.stock - l.qty, l.product.unit)}</span>}</div>
+            <div className="muted num" style={{ fontSize: 13, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{describe(kind, l.product) ? describe(kind, l.product) + ' · ' : ''}{money(l.price)}{l.product.unit !== 'dona' ? ' / ' + unitLabel(l.product.unit) : ''}{inLines(lines, l.product.id) <= stockOf(l) && <span className="ln-left"> · qoladi {qty(r3(stockOf(l) - inLines(lines, l.product.id)), l.product.unit)}</span>}</div>
             {lineOff(i) > 0 && <div className="ln-off num"><Icon name="tag" size={12} />−{l.off?.pct ? l.off.pct + '%' : money(lineOff(i))} chegirma</div>}
-            {l.qty > l.product.stock && <div className="num" style={{ fontSize: 12, color: 'var(--red)', fontWeight: 700 }}>⚠ omborda {qty(Math.max(0, l.product.stock), l.product.unit)} bor</div>}
+            {inLines(lines, l.product.id) > stockOf(l) && <div className="ln-no num">{maxOf(i) > 0 ? <>Omborda {qty(stockOf(l), l.product.unit)} bor <button onClick={() => setQty(i, maxOf(i))}>Borini olish</button></> : <>Qolmagan <button onClick={() => setQty(i, 0)}>Olib tashlash</button></>}</div>}
           </div>
           {l.product.is_weighed
-            ? <span className="ln-kg"><QtyField value={l.qty} onChange={(q) => setQty(i, q)} label={l.product.name + ', kilosi'} dec />kg</span>
+            ? <span className="ln-kg"><QtyField value={l.qty} max={maxOf(i)} onMax={() => noMore(i)} onChange={(q) => setQty(i, q)} label={l.product.name + ', kilosi'} dec />kg</span>
             : <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <button className="qb" aria-label="Kamaytirish" onClick={() => setQty(i, l.qty - 1)}><Icon name="minus" size={16} /></button>
-                <QtyField value={l.qty} onChange={(q) => setQty(i, q)} label={l.product.name + ' soni'} dec={l.product.unit !== 'dona'} />
-                <button className="qb" aria-label="Ko'paytirish" onClick={() => setQty(i, l.qty + 1)}><Icon name="plus" size={16} /></button>
+                <QtyField value={l.qty} max={maxOf(i)} onMax={() => noMore(i)} onChange={(q) => setQty(i, q)} label={l.product.name + ' soni'} dec={l.product.unit !== 'dona'} />
+                <button className="qb" aria-label="Ko'paytirish" onClick={() => l.qty + 1 > maxOf(i) ? noMore(i) : setQty(i, l.qty + 1)}><Icon name="plus" size={16} /></button>
               </span>}
           <div className="num" style={{ minWidth: 84, textAlign: 'right', fontWeight: 700 }}>
             {lineOff(i) > 0 && <s className="muted" style={{ display: 'block', fontSize: 12, fontWeight: 500 }}>{money(lineSum(l))}</s>}
@@ -395,7 +409,7 @@ export function Checkout({ lines, setLines, onSold }: { lines: CartLine[]; setLi
         </div>
       )}
       <button className="btn ok big wide" disabled={!lines.length || busy || stop} onClick={pay} style={{ justifyContent: 'space-between', padding: '0 20px' }}>
-        <span>{busy ? <span className="b-spin"><i className="spin" />Saqlanmoqda…</span> : lines.length ? `${method === 'inst' ? "Bo'lib to'lashga sotish" : method === 'debt' ? 'Qarzga sotish' : 'Sotish'} · ${money(total)} so'm` : 'Sotish'}</span><kbd>F8</kbd>
+        <span>{busy ? <span className="b-spin"><i className="spin" />Saqlanmoqda…</span> : short ? 'Omborda yetarli emas' : lines.length ? `${method === 'inst' ? "Bo'lib to'lashga sotish" : method === 'debt' ? 'Qarzga sotish' : 'Sotish'} · ${money(total)} so'm` : 'Sotish'}</span><kbd>F8</kbd>
       </button>
 
     </aside>
@@ -408,7 +422,7 @@ function dmy(s: string) { const [y, m, d] = s.split('-'); return `${d}.${m}.${y}
 const hhmm = (t: number) => { const d = new Date(t); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
 
 /** Savatdagi soni: bosilsa eskisi belgilanadi, ustidan yozasiz. Bo'sh qoldirilsa oldingi soni qaytadi */
-function QtyField({ value, onChange, label, dec }: { value: number; onChange: (q: number) => void; label: string; dec: boolean }) {
+function QtyField({ value, max, onMax, onChange, label, dec }: { value: number; max: number; onMax: () => void; onChange: (q: number) => void; label: string; dec: boolean }) {
   const [t, setT] = useState<string | null>(null), start = useRef(value)
   function type(raw: string) {
     const s = raw.replace(dec ? /[^\d.,]/g : /\D/g, ''); setT(s)
@@ -417,7 +431,7 @@ function QtyField({ value, onChange, label, dec }: { value: number; onChange: (q
     if (n > 0) onChange(n)
   }
   return <input className="num q-in" data-scan="1" inputMode={dec ? 'decimal' : 'numeric'} aria-label={label} value={t ?? qty(value)}
-    onFocus={(e) => { start.current = value; e.currentTarget.select() }} onChange={(e) => type(e.target.value)} onBlur={() => setT(null)}
+    onFocus={(e) => { start.current = value; e.currentTarget.select() }} onChange={(e) => type(e.target.value)} onBlur={() => { if (t && !/^\d{6,}$/.test(t) && parseNum(t) > max) onMax(); setT(null) }}
     onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur() }} />
 }
 

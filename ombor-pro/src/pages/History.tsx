@@ -10,6 +10,7 @@ import { usePhotos } from '../lib/photos'
 import { DatePick } from '../components/DateField'
 import { Icon } from '../components/Icon'
 import { Stat } from '../components/Stat'
+import { useFresh } from '../lib/fresh'
 import { Empty } from '../components/Empty'
 
 // Tarix: har kuni nima sotildi va qanday yuk keldi
@@ -21,9 +22,9 @@ const localDay = (s: string) => iso(new Date(s))
 const ofDay = (s: string) => new Date(s + 'T12:00:00')
 
 export function History() {
-  const { shop, role } = useShop()
+  const { shop, can } = useShop()
   const photo = usePhotos(shop.id)
-  const owner = role === 'owner'
+  const owner = can('buy') // kelish narxi ko'rinadimi
   const today = iso(new Date())
   const [day, setDay] = useState(today)
   const [sales, setSales] = useState<Sale[]>([])
@@ -39,6 +40,7 @@ export function History() {
       .catch((e) => setErr(errText(e))).finally(() => setBusy(false))
   }, [shop.id, day])
 
+  useFresh(() => { api.sales(shop.id, day).then(setSales).catch(() => {}) })
   const ok = sales.filter((s) => !s.returned_at)
   const sum = ok.reduce((a, s) => a + s.total, 0)
   const sold = useMemo(() => {
@@ -128,7 +130,7 @@ export function History() {
             ) : (
               <li key={'s' + i} className={e.kind}>
                 <time className="num">{timeOf(e.at)}</time>
-                <div><b>Chek #{e.s.number} · {pm(e.s.pay_method)}{e.s.contact_name ? ` · ${e.s.contact_name}` : ''}{e.kind === 'ret' ? ' · qaytarilgan' : ''}</b><span>{e.s.items.slice(0, 4).map((it) => `${it.name} × ${qty(it.qty, it.unit)}`).join(', ')}{e.s.items.length > 4 ? ` va yana ${e.s.items.length - 4} ta` : ''}</span></div>
+                <div><b>Chek #{e.s.number} · {pm(e.s.pay_method)}{e.s.contact_name ? ` · ${e.s.contact_name}` : ''}{e.kind === 'ret' ? ' · qaytarilgan' : ''}</b><span>{e.s.items.slice(0, 4).map((it) => `${it.name} × ${qty(it.qty || it.returned || 0, it.unit)}`).join(', ')}{e.s.items.length > 4 ? ` va yana ${e.s.items.length - 4} ta` : ''}</span></div>
                 <em className="num">{e.kind === 'ret' ? '−' : ''}{money(e.s.total)}</em>
               </li>
             ))}

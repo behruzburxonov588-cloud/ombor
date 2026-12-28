@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { api, errText } from '../lib/api'
 import { Icon } from '../components/Icon'
 import { Logo } from '../components/Logo'
+import { Falling, Garland } from '../shop/Bezak'
+import { seasonOf } from '../shop/season'
 
 export function Login() {
   const [mode, setMode] = useState<'in' | 'up'>('in')
@@ -25,6 +27,7 @@ export function Login() {
   return (
     <div className="lg3">
       <div className="lg3-bg" aria-hidden="true"><i /><i /><i /></div>
+      <Garland id={seasonOf().id} /><Falling id={seasonOf().id} />
       <div className="lg3-top">
         <Logo size={64} />
         <b>Ombor Pro</b>

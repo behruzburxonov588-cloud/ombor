@@ -8,7 +8,7 @@ import type { PayInfo, ShopRequest } from '../lib/types'
 
 const REASONS = ["Summa to'liq emas", 'Chek eski yoki boshqa', "Chek o'qilmaydi", 'Pul kartaga tushmadi']
 const ST: Record<ShopRequest['status'], [string, string]> = { pending: ['Tekshirish kerak', 'warn'], approved: ['Tasdiqlangan', 'ok'], rejected: ['Rad etilgan', 'bad'] }
-const what = (r: ShopRequest) => `${VERSIONS[(r.plan ?? 1) - 1].short} versiya · ${r.amount} oy`
+const what = (r: ShopRequest) => r.kind === 'web' ? `Onlayn do'kon · ${r.amount} oy` : `${VERSIONS[(r.plan ?? 1) - 1].short} versiya · ${r.amount} oy`
 
 // Admin: do'konlar yuborgan to'lov cheklarini ko'rib, tasdiqlaydi yoki rad etadi
 export function AdminPay({ list, onChanged }: { list: ShopRequest[]; onChanged: () => void }) {

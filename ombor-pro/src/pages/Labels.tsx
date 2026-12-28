@@ -20,8 +20,8 @@ const LABEL_FS = [[85, 'Kichik'], [100, "O'rtacha"], [120, 'Katta']] as const
 
 // Narx etiketkasi: tovarni tanlang yoki o'zingiz yozing, soni va o'lchamini belgilang, chiqaring
 export function Labels() {
-  const { shop, role } = useShop()
-  const owner = role === 'owner'
+  const { shop, can } = useShop()
+  const owner = can('price')
   const toast = useToast()
   const loc = useLocation()
   const [items, setItems] = useState<Product[]>([])
@@ -64,7 +64,7 @@ export function Labels() {
       const next = [...rows]
       for (let i = 0; i < next.length; i++) if (!next[i].item.code) {
         const code = internalCode(taken); taken.add(code)
-        const p = next[i].p ? await api.saveProduct(shop.id, { ...next[i].p!, barcode: code }) : undefined
+        const p = next[i].p ? await api.saveProduct(shop.id, { id: next[i].p!.id, barcode: code }) : undefined
         next[i] = { ...next[i], p, item: { ...next[i].item, code } }
       }
       setRows(next); setItems(await api.products(shop.id)); toast(`${noCode.length} ta tovarga shtrix-kod berildi`)

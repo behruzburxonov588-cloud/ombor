@@ -1,3 +1,7 @@
 # Telegram bu funksiyani tokensiz chaqiradi; himoya funksiya ichidagi maxfiy kalitlar bilan
 [functions.telegram]
 verify_jwt = false
+
+# Supabase Auth chaqiradi; himoya funksiya ichidagi imzo tekshiruvi bilan
+[functions.send-sms]
+verify_jwt = false

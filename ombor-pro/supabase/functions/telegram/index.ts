@@ -13,8 +13,12 @@ const same = (a: string | null, b: string | undefined) => {
   let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i)
   return d === 0
 }
-const send = (chat_id: number, text: string) => fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
-  method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ chat_id, text }),
+// Doim ko'rinib turadigan uchta tugma. Matni bosilganda oddiy xabar bo'lib keladi
+const ASK: Record<string, string> = { '📊 Bugungi savdo': 'savdo', '📦 Kam qolganlar': 'kam', '📒 Qarzdorlar': 'qarz' }
+const [B1, B2, B3] = Object.keys(ASK)
+const KEYS = { keyboard: [[{ text: B1 }], [{ text: B2 }, { text: B3 }]], resize_keyboard: true, is_persistent: true }
+const send = (chat_id: number, text: string, reply_markup?: unknown) => fetch(`https://api.telegram.org/bot${TOKEN}/sendMessage`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10000), body: JSON.stringify({ chat_id, text, reply_markup }),
 })
 
 async function onMessage(u: { message?: { chat?: { id: number; type?: string }; from?: { first_name?: string; last_name?: string; username?: string }; text?: string } }) {
@@ -23,14 +27,21 @@ async function onMessage(u: { message?: { chat?: { id: number; type?: string }; 
   if (m?.chat?.type !== 'private') return void await send(chat, 'Bot faqat shaxsiy suhbatda ishlaydi.')
   if (/^\/stop\b/.test(text)) {
     await sb.rpc('tg_unlink', { p_chat: chat })
-    return void await send(chat, "Uzildi. Endi xabar kelmaydi. Qayta ulash uchun saytdan yangi kod oling.")
+    return void await send(chat, "Uzildi. Endi xabar kelmaydi. Qayta ulash uchun saytdan yangi kod oling.", { remove_keyboard: true })
   }
   const code = text.replace(/^\/start\s*/, '').trim()
-  if (!/^[0-9a-f]{10}$/i.test(code)) return void await send(chat, "Salom! Do'koningizni ulash uchun saytda Sozlamalar → Telegram bo'limini oching va u yerdagi kodni shu yerga yuboring.")
+  if (!/^[0-9a-f]{10}$/i.test(code)) {
+    // Ulanmagan suhbatga baza null qaytaradi
+    const { data, error } = await sb.rpc('tg_ask', { p_chat: chat, p_what: ASK[text] ?? '' })
+    if (error) { console.log('tg_ask', error.message); return void await send(chat, "Hozir ma'lumot olib bo'lmadi. Birozdan keyin qayta bosing.") }
+    if (data?.length) { for (const t of data as string[]) await send(chat, t, KEYS); return }
+    if (data) return void await send(chat, "Kerakli tugmani bosing.\nXabarlarni to'xtatish: /stop", KEYS)
+    return void await send(chat, "Salom! Do'koningizni ulash uchun saytda Sozlamalar → Telegram bo'limini oching va u yerdagi kodni shu yerga yuboring.", { remove_keyboard: true })
+  }
   const name = [m?.from?.first_name, m?.from?.last_name].filter(Boolean).join(' ') || m?.from?.username || 'Telegram'
   const { data, error } = await sb.rpc('tg_link', { p_code: code, p_chat: chat, p_name: name })
   if (error) { console.log('tg_link', error.message); return void await send(chat, "Hozir ulab bo'lmadi. Birozdan keyin qayta urinib ko'ring.") }
-  await send(chat, data ? `✅ "${data}" ulandi. Hisobot va ogohlantirishlar shu yerga keladi.\nTo'xtatish: /stop` : "Kod noto'g'ri yoki muddati o'tgan. Saytdan yangi kod oling.")
+  await send(chat, data ? `✅ "${data}" ulandi. Hisobot va ogohlantirishlar shu yerga keladi. Pastdagi tugmalar bilan istagan paytda so'raysiz.\nTo'xtatish: /stop` : "Kod noto'g'ri yoki muddati o'tgan. Saytdan yangi kod oling.", data ? KEYS : undefined)
 }
 
 async function drain() {
@@ -42,7 +53,7 @@ async function drain() {
     const { data: mine } = await sb.from('tg_outbox').update({ tries: x.tries + 1 }).eq('id', x.id).eq('tries', x.tries).is('sent_at', null).select('id')
     if (!mine?.length) continue
     try {
-      const r = await send(x.chat_id, x.body)
+      const r = await send(x.chat_id, x.body, KEYS)
       if (r.ok) { await sb.from('tg_outbox').update({ sent_at: new Date().toISOString() }).eq('id', x.id); n++ }
       else if (r.status === 403) await sb.rpc('tg_unlink', { p_chat: x.chat_id }) // odam botni bloklagan
       else if (r.status === 429) { await sb.from('tg_outbox').update({ tries: x.tries }).eq('id', x.id); break }

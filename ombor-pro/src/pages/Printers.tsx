@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { Picker } from '../components/Picker'
 import { PageHead } from '../components/PageHead'
@@ -26,7 +26,8 @@ const Status = ({ s }: { s: [Tone, string] }) => <span className={'pst ' + s[0]}
 const KIND: Record<PrintKind, { t: string; sub: string; ic: string }> = { chek: { t: 'Chek printeri', sub: "Kassa va to'lov cheklari", ic: 'receipt' }, etiketka: { t: 'Etiketka printeri', sub: 'Narx va shtrix-kod yorliqlari', ic: 'tag' } }
 
 export function Printers() {
-  const a = useAgent(), { shop } = useShop()
+  const a = useAgent(), { shop, branches } = useShop(), [sp] = useSearchParams(), want = sp.get('b')
+  useEffect(() => { if (want) document.getElementById('prn-' + want)?.scrollIntoView({ block: 'center' }) }, [want])
   const [wiz, setWiz] = useState<PrintKind | null>(null)
   const [, bump] = useState(0)
   useEffect(() => {
@@ -37,13 +38,13 @@ export function Printers() {
   const log = printLog()
   return (
     <>
-      <PageHead title="Printerlar" sub="Bitta bosishda, hech qanday oynasiz chop etish" back="/menyu" />
+      <PageHead title="Printerlar" sub={branches.length > 1 ? `${shop.name}: shu kompyuterdagi sozlama` : 'Bitta bosishda, hech qanday oynasiz chop etish'} back="/menyu" />
       <AgentCard />
       <div className="prn-grid">
         {(['chek', 'etiketka'] as const).map((k) => {
           const p = getProfile(k), viaLabel = k === 'chek' && p.paper === 'etk', name = viaLabel ? getProfile('etiketka').printer : p.printer, s = statusOf(a.link, a.printers, name), l = labelPrefs()
           return (
-            <section className="card prn" key={k}>
+            <section className={'card prn' + (want === k ? ' want' : '')} id={'prn-' + k} key={k}>
               <div className="prn-h"><span className="prn-ic"><Icon name={KIND[k].ic} size={24} /></span><div><h2>{KIND[k].t}</h2><small>{KIND[k].sub}</small></div></div>
               <Status s={s} />
               <dl>
@@ -96,7 +97,7 @@ function AgentCard({ slim }: { slim?: boolean }) {
 
 const STEPS = ['Ulanish', 'Topish', 'Printer', "Qog'oz", 'Sinov', 'Saqlash']
 function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
-  const { shop } = useShop(), a = useAgent(), toast = useToast()
+  const { shop, branches } = useShop(), a = useAgent(), toast = useToast()
   const [p, setP] = useState<Profile>(() => getProfile(kind))
   const [l, setL] = useState<LabelPrefs>(labelPrefs)
   const [auto, setAuto] = useState(autoPrint)
@@ -173,7 +174,7 @@ function Wizard({ kind, onClose }: { kind: PrintKind; onClose: () => void }) {
     <h3>Hammasi tayyor</h3>
     <dl className="prn-sum"><div><dt>Printer</dt><dd>{viaLabel ? getProfile('etiketka').printer || 'Etiketka printeri' : p.printer}</dd></div><div><dt>Buyruq tili</dt><dd>{MODES.find((m) => m.value === p.mode)!.label}</dd></div>
       <div><dt>Qog'oz</dt><dd className="num">{kind === 'etiketka' || viaLabel ? `${l.w} × ${l.h} mm` : `${p.paper} mm`}</dd></div>{dev && <div><dt>Holati</dt><dd><Status s={statusOf(a.link, a.printers, p.printer)} /></dd></div>}</dl>
-    <p className="muted" style={{ margin: 0 }}>Bu sozlama shu kompyuterda saqlanadi. Boshqa kompyuterda alohida sozlanadi.</p>
+    <p className="muted" style={{ margin: 0 }}>Bu sozlama shu kompyuterda{branches.length > 1 ? `, ${shop.name} uchun` : ''} saqlanadi. Boshqa kompyuterda{branches.length > 1 ? ' va filialda' : ''} alohida sozlanadi.</p>
   </>
 
   return (

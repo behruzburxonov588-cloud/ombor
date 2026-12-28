@@ -1,8 +1,12 @@
 import { createClient } from '@supabase/supabase-js'
+import { steady } from './net'
 import type { Api } from './api'
+import { ownerRemote } from '../shop/web-remote'
+import { remoteNet } from '../net/remote'
 import { tashkentToday } from './plan'
-import type { ActivityRow, DayRow, DebtCredit, LedgerRow, SaleItem, AiLog, CashMove, CountDoc, Membership, NetReport, PayInfo, Shift, ShiftStats, TgChat, Transfer, UsdSync, AiReply, AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, Shop, ShopRequest, StockLog } from './types'
+import type { ActivityRow, DayRow, DebtCredit, LedgerRow, SaleItem, AiLog, CashMove, CountDoc, Membership, PayInfo, Shift, ShiftStats, TgChat, UsdSync, AiReply, AdminCode, AdminShop, ReceiptDoc, Contact, Device, Expense, HistoryRow, Member, Product, ProfitReport, ProductStat, Sale, SaleReturn, Shop, ShopRequest, StockLog } from './types'
 import { phoneDigits } from './format'
+import { checkProduct, checkReceive } from './check'
 
 const emailOf = (phone: string) => phoneDigits(phone) + '@ombor.pro'
 const num = (v: unknown) => Number(v ?? 0)
@@ -17,6 +21,7 @@ const toProduct = (r: Record<string, unknown>): Product => ({
   buy_price: num(r.buy_price),
   sell_price: num(r.sell_price),
   stock: num(r.stock),
+  reserved: num(r.reserved),
   min_stock: num(r.min_stock),
   attrs: (r.attrs as Record<string, string>) ?? {},
   expires_on: (r.expires_on as string) ?? null,
@@ -34,31 +39,51 @@ const toShift = (r: Record<string, unknown>): Shift => {
   return { id: r.id as string, opened_name: (r.opened_name as string) ?? null, opened_at: r.opened_at as string, start_cash: num(r.start_cash),
     closed_name: (r.closed_name as string) ?? null, closed_at: (r.closed_at as string) ?? null, counted: n(r.counted), expected: n(r.expected), note: (r.note as string) ?? null, stats }
 }
+type Row = Record<string, unknown>
+const SALE = 'id, number, pay_method, total, given, created_at, returned_at, seller_id, pay_cash, pay_card, pay_debt, discount, bonus_used, bonus_earned, due_on, note, contact_id, sale_items(id, name, unit, qty, price, total, returned, returned_sum), sale_returns(id, created_at, amount, cash, card, debt, refund, items)'
 const ACTIVE = 'ombor-dokon' // shu qurilmada tanlangan do'kon yoki filial
 
 export function createSupabaseApi(url: string, key: string): Api {
-  const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } })
+  const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true }, global: { fetch: steady } })
 
   const must = <T,>(res: { data: T; error: { message: string } | null }): T => {
     if (res.error) throw new Error(res.error.message)
     return res.data
   }
 
+  // Baza bitta so'rovga ko'pi bilan 1000 qator beradi: qolgani keyingi so'rov bilan olinadi
+  const all = async (page: (from: number, to: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>): Promise<Row[]> => {
+    const out: Row[] = []
+    for (;;) { const r = (must(await page(out.length, out.length + 999)) ?? []) as Row[]; out.push(...r); if (r.length < 1000) return out }
+  }
+  const sellers = async (shopId: string) => new Map(((await sb.from('members').select('user_id, full_name').eq('shop_id', shopId)).data ?? []).map((m) => [m.user_id as string, m.full_name as string | null]))
+  const toSale = (r: Row, who: Map<string, string | null>): Sale => ({
+    id: r.id as string, number: r.number as number, pay_method: r.pay_method as Sale['pay_method'],
+    total: num(r.total), given: r.given == null ? null : num(r.given), created_at: r.created_at as string,
+    contact_name: (r.contacts as { name: string } | null)?.name ?? null, seller_name: who.get(r.seller_id as string) ?? null, returned_at: (r.returned_at as string) ?? null,
+    pays: { cash: num(r.pay_cash), card: num(r.pay_card), debt: num(r.pay_debt) }, discount: num(r.discount), bonus_used: num(r.bonus_used), bonus_earned: num(r.bonus_earned),
+    due_on: (r.due_on as string) ?? null, note: (r.note as string) ?? null, contact_id: (r.contact_id as string) ?? null,
+    items: ((r.sale_items as Row[]) ?? []).map((i) => ({ id: i.id as string, name: i.name as string, unit: i.unit as string, qty: num(i.qty), price: num(i.price), total: num(i.total), returned: num(i.returned), returned_sum: num(i.returned_sum) })),
+    returns: ((r.sale_returns as Row[]) ?? []).map((x) => ({ id: x.id as string, at: x.created_at as string, amount: num(x.amount), cash: num(x.cash), card: num(x.card), debt: num(x.debt), refund: num(x.refund), items: x.items as SaleReturn['items'] })),
+  })
+
   const userOf = (u: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null) =>
     u ? { id: u.id, phone: '+' + (u.email ?? '').split('@')[0], name: String(u.user_metadata?.full_name ?? '') } : null
 
   const saleItems = (lines: { product: Product; qty: number; price: number; sum?: number }[]) =>
     lines.map((l) => ({ product_id: l.product.id, qty: l.qty, price: l.price, ...(l.sum == null ? {} : { sum: l.sum }) }))
+  let uid = '' // filial har xodimga alohida eslab qolinadi
   const myShops = async (): Promise<Membership[]> => {
     const { data: s } = await sb.auth.getSession()
     if (!s.session) return []
-    const rows = must(await sb.from('members').select('role, created_at, shops(*)').eq('user_id', s.session.user.id).eq('active', true).order('created_at'))
-    return ((rows ?? []) as unknown as { role: 'owner' | 'seller'; shops: Shop | null }[]).filter((r) => r.shops)
-      .map((r) => ({ role: r.role, shop: { ...r.shops!, usd_rate: num(r.shops!.usd_rate), usd_markup: num(r.shops!.usd_markup), settings: r.shops!.settings ?? {} } }))
+    uid = s.session.user.id
+    const rows = must(await sb.from('members').select('role, job, perms, created_at, shops(*)').eq('user_id', s.session.user.id).eq('active', true).order('created_at'))
+    return ((rows ?? []) as unknown as (Pick<Membership, 'role' | 'job' | 'perms'> & { shops: Shop | null })[]).filter((r) => r.shops)
+      .map((r) => ({ role: r.role, job: r.job ?? null, perms: r.perms ?? {}, shop: { ...r.shops!, usd_rate: num(r.shops!.usd_rate), usd_markup: num(r.shops!.usd_markup), settings: r.shops!.settings ?? {} } }))
   }
 
   return {
-    mode: 'supabase',
+    mode: 'supabase', web: ownerRemote(sb), net: remoteNet(sb),
 
     async currentUser() {
       const { data } = await sb.auth.getSession()
@@ -91,11 +116,11 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async myMembership() {
       const l = await myShops()
-      const id = localStorage.getItem(ACTIVE)
-      return l.find((m) => m.shop.id === id) ?? l.find((m) => !m.shop.parent_id) ?? l[0] ?? null
+      const id = localStorage.getItem(ACTIVE + '-' + uid) ?? localStorage.getItem(ACTIVE)
+      return l.find((m) => m.shop.id === id && !m.shop.archived_at) ?? l.find((m) => !m.shop.parent_id) ?? l[0] ?? null
     },
     myShops,
-    useShop(shopId) { localStorage.setItem(ACTIVE, shopId) },
+    useShop(shopId) { localStorage.setItem(ACTIVE + '-' + uid, shopId) },
     async createShop(name, type, code, ownerName, phone) {
       must(await sb.rpc('create_shop', { p_name: name, p_type: type, p_code: code, p_owner_name: ownerName, p_phone: phone }))
     },
@@ -143,32 +168,32 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async removeDevice(id) { must(await sb.from('devices').delete().eq('id', id)) },
     async members(shopId) {
-      return must(await sb.from('members').select('user_id, role, full_name, phone, active').eq('shop_id', shopId).order('created_at')) as Member[]
-    },
-    async addSeller(shopId, phone) { return must(await sb.rpc('add_seller', { p_shop: shopId, p_phone: phone })) as string },
-    async setMemberActive(shopId, userId, active) {
-      must(await sb.from('members').update({ active }).eq('shop_id', shopId).eq('user_id', userId))
+      return must(await sb.from('members').select('user_id, role, full_name, phone, active, job, perms').eq('shop_id', shopId).order('created_at')) as Member[]
     },
 
     async products(shopId) {
-      const rows = must(await sb.from('products').select('*').eq('shop_id', shopId).eq('archived', false).order('name'))
-      return (rows ?? []).map(toProduct)
+      return (must(await sb.rpc('product_list', { p_shop: shopId, p_arch: false })) as Row[]).map(toProduct)
     },
+    async archived(shopId) { return (must(await sb.rpc('product_list', { p_shop: shopId, p_arch: true })) as Row[]).map(toProduct) },
+    async unarchive(shopId, id) { must(await sb.from('products').update({ archived: false }).eq('shop_id', shopId).eq('id', id)) },
     async saveProduct(shopId, p) {
+      checkProduct(p)
       const row = { ...p, shop_id: shopId, ...(p.unit ? { is_weighed: p.unit === 'kg' } : {}) }
       const res = p.id
-        ? await sb.from('products').update(row).eq('id', p.id).select().single()
-        : await sb.from('products').insert({ ...row, name: p.name ?? '' }).select().single()
-      return toProduct(must(res) as Record<string, unknown>)
+        ? await sb.from('products').update(row).eq('id', p.id).select('id').single()
+        : await sb.from('products').insert({ ...row, name: p.name ?? '' }).select('id').single()
+      // Kelish narxi ruxsatga qarab ko'rsatiladi, shuning uchun tovar funksiya orqali o'qiladi
+      return toProduct((must(await sb.rpc('product_list', { p_shop: shopId, p_id: (must(res) as { id: string }).id })) as Row[])[0])
     },
-    async archiveProduct(_shopId, id) { must(await sb.from('products').update({ archived: true }).eq('id', id)) },
+    async archiveProduct(shopId, id) { must(await sb.from('products').update({ archived: true }).eq('shop_id', shopId).eq('id', id)) },
     async uploadPhoto(shopId, file) {
       const path = `${shopId}/${crypto.randomUUID()}.jpg`
       must(await sb.storage.from('product-photos').upload(path, file, { contentType: 'image/jpeg' }))
       return sb.storage.from('product-photos').getPublicUrl(path).data.publicUrl
     },
-    async receive(shopId, rows, supplierId, paid) {
-      must(await sb.rpc('receive_goods', { p_shop: shopId, p_rows: rows, p_supplier: supplierId, p_paid: paid }))
+    async receive(shopId, rows, supplierId, paid, op) {
+      checkReceive(rows, supplierId, paid)
+      must(await sb.rpc('receive_goods', { p_shop: shopId, p_rows: rows, p_supplier: supplierId, p_paid: paid, p_id: op ?? null }))
     },
 
     async sell(shopId, lines, method, contactId, given, extra) {
@@ -179,26 +204,31 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
     async sales(shopId, day) {
       const from = new Date(day + 'T00:00:00'), to = new Date(from.getTime() + 86400000)
-      const [names, res] = await Promise.all([sb.from('members').select('user_id, full_name').eq('shop_id', shopId), sb.from('sales')
-        .select('id, number, pay_method, total, given, created_at, returned_at, seller_id, pay_cash, pay_card, pay_debt, discount, bonus_used, bonus_earned, due_on, note, contact_id, contacts(name), sale_items(name, unit, qty, price, total)')
-        .eq('shop_id', shopId).gte('created_at', from.toISOString()).lt('created_at', to.toISOString())
-        .order('created_at', { ascending: false })])
-      const who = new Map((names.data ?? []).map((m) => [m.user_id as string, m.full_name as string | null]))
-      return ((must(res) ?? []) as Record<string, unknown>[]).map((r) => ({
-        id: r.id as string, number: r.number as number, pay_method: r.pay_method as Sale['pay_method'],
-        total: num(r.total), given: r.given == null ? null : num(r.given), created_at: r.created_at as string,
-        contact_name: (r.contacts as { name: string } | null)?.name ?? null, seller_name: who.get(r.seller_id as string) ?? null, returned_at: (r.returned_at as string) ?? null,
-        pays: { cash: num(r.pay_cash), card: num(r.pay_card), debt: num(r.pay_debt) }, discount: num(r.discount), bonus_used: num(r.bonus_used), bonus_earned: num(r.bonus_earned),
-        due_on: (r.due_on as string) ?? null, note: (r.note as string) ?? null, contact_id: (r.contact_id as string) ?? null,
-        items: ((r.sale_items as Record<string, unknown>[]) ?? []).map((i) => ({ name: i.name as string, unit: i.unit as string, qty: num(i.qty), price: num(i.price), total: num(i.total) })),
-      }))
+      const [who, rows] = await Promise.all([sellers(shopId), all((a, b) => sb.from('sales').select(SALE + ', contacts(name)').eq('shop_id', shopId)
+        .gte('created_at', from.toISOString()).lt('created_at', to.toISOString()).order('created_at', { ascending: false }).order('id').range(a, b))])
+      return rows.map((r) => toSale(r, who))
+    },
+    async findSales(shopId, q) {
+      const s = q.trim().toLowerCase().replace(/^(#|chk)/, '').replace(/[%_,()\\]/g, ''); if (!s) return []
+      const n = /^\d{1,9}$/.test(s)
+      const base = sb.from('sales').select(SALE + (n ? ', contacts(name)' : ', contacts!inner(name)')).eq('shop_id', shopId)
+      const [who, res] = await Promise.all([sellers(shopId), (n ? base.eq('number', Number(s)) : base.ilike('contacts.name', `%${s}%`)).order('created_at', { ascending: false }).limit(50)])
+      return ((must(res) ?? []) as unknown as Row[]).map((r) => toSale(r, who))
     },
     async todayStats(shopId) {
       const from = new Date(); from.setHours(0, 0, 0, 0)
-      const rows = must(await sb.from('sales').select('total').eq('shop_id', shopId).is('returned_at', null).gte('created_at', from.toISOString()))
-      return { total: (rows ?? []).reduce((a: number, r: { total: unknown }) => a + num(r.total), 0), count: rows?.length ?? 0 }
+      const rows = await all((a, b) => sb.from('sales').select('id, total').eq('shop_id', shopId).is('returned_at', null).gte('created_at', from.toISOString()).order('id').range(a, b))
+      return { total: rows.reduce((a, r) => a + num(r.total), 0), count: rows.length }
+    },
+    async returnItems(saleId, items, op) {
+      const r = must(await sb.rpc('return_items', { p_sale: saleId, p_items: items, p_id: op ?? null })) as Row
+      return { amount: num(r.amount), cash: num(r.cash), card: num(r.card), debt: num(r.debt), refund: num(r.refund), full: !!r.full }
     },
 
+    async exchange(saleId, back, lines, method, due, bad, op) {
+      const r = must(await sb.rpc('exchange_items', { p_sale: saleId, p_back: back, p_items: saleItems(lines), p_method: method, p_due: due, p_bad: bad, p_id: op ?? null })) as Row
+      return { sale: String(r.sale), number: num(r.number), total: num(r.total), back: num(r.back), pay: num(r.pay), cash: num(r.cash), card: num(r.card), debt: num(r.debt) }
+    },
     async returnSale(saleId) { const r = must(await sb.rpc('return_sale', { p_sale: saleId })) as Record<string, unknown> | null; return { refund: num(r?.refund) } },
     async receiptsList(shopId) {
       const rows = must(await sb.from('receipts').select('id, created_at, total, paid, canceled_at, contacts(name), receipt_items(id, product_id, qty, buy_price, products(name, unit))')
@@ -231,17 +261,18 @@ export function createSupabaseApi(url: string, key: string): Api {
     async profitReport(shopId, from, to) {
       const r = must(await sb.rpc('profit_report', { p_shop: shopId, p_from: from.toISOString(), p_to: to.toISOString() })) as Record<string, unknown>
       return {
-        revenue: num(r.revenue), cost: num(r.cost), profit: num(r.profit), expenses: num(r.expenses), net: num(r.net), count: num(r.count),
+        revenue: num(r.revenue), cost: num(r.cost), profit: num(r.profit), expenses: num(r.expenses), loss: num(r.loss), net: num(r.net), debt: num(r.debt), count: num(r.count),
         items: ((r.items as Record<string, unknown>[]) ?? []).map((i) => ({ name: i.name as string, unit: i.unit as string, qty: num(i.qty), revenue: num(i.revenue), cost: num(i.cost), profit: num(i.profit) })),
       } as ProfitReport
     },
     async expenses(shopId, from, to) {
-      const rows = must(await sb.from('expenses').select('id, amount, category, note, created_at, from_cash').eq('shop_id', shopId)
-        .gte('created_at', from.toISOString()).lt('created_at', to.toISOString()).order('created_at', { ascending: false }))
-      return (rows ?? []).map((r: Record<string, unknown>) => ({ id: r.id as string, amount: num(r.amount), category: r.category as string, note: (r.note as string) ?? null, created_at: r.created_at as string, from_cash: !!r.from_cash })) as Expense[]
+      const rows = await all((a, b) => sb.from('expenses').select('id, amount, category, note, created_at, from_cash').eq('shop_id', shopId)
+        .gte('created_at', from.toISOString()).lt('created_at', to.toISOString()).order('created_at', { ascending: false }).order('id').range(a, b))
+      return rows.map((r) => ({ id: r.id as string, amount: num(r.amount), category: r.category as string, note: (r.note as string) ?? null, created_at: r.created_at as string, from_cash: !!r.from_cash })) as Expense[]
     },
-    async addExpense(shopId, amount, category, note, fromCash) {
-      must(await sb.from('expenses').insert({ shop_id: shopId, amount, category, note, from_cash: fromCash }))
+    async addExpense(shopId, amount, category, note, fromCash, op) {
+      if (!(amount > 0)) throw new Error('Summani yozing')
+      must(await sb.rpc('add_expense', { p_shop: shopId, p_amount: amount, p_category: category, p_note: note, p_cash: fromCash, p_id: op ?? null }))
     },
     async deleteExpense(shopId, eid) {
       must(await sb.from('expenses').delete().eq('shop_id', shopId).eq('id', eid))
@@ -249,7 +280,7 @@ export function createSupabaseApi(url: string, key: string): Api {
 
     async shiftCurrent(shopId) { const r = must(await sb.rpc('shift_current', { p_shop: shopId })) as Record<string, unknown> | null; return r ? toShift(r) : null },
     async shiftOpen(shopId, start) { must(await sb.rpc('shift_open', { p_shop: shopId, p_start: start })) },
-    async shiftMove(shopId, amount, note) { must(await sb.rpc('shift_move', { p_shop: shopId, p_amount: amount, p_note: note })) },
+    async shiftMove(shopId, amount, note, op) { must(await sb.rpc('shift_move', { p_shop: shopId, p_amount: amount, p_note: note, p_id: op ?? null })) },
     async shiftMoves(shiftId) {
       const rows = must(await sb.from('cash_moves').select('id, amount, note, created_at').eq('shift_id', shiftId).order('created_at', { ascending: false }))
       return ((rows ?? []) as CashMove[]).map((r) => ({ ...r, amount: num(r.amount) }))
@@ -263,24 +294,30 @@ export function createSupabaseApi(url: string, key: string): Api {
       return ((rows ?? []) as Record<string, unknown>[]).map(toShift)
     },
 
-    async applyCount(shopId, rows) {
-      const r = must(await sb.rpc('apply_count', { p_shop: shopId, p_rows: rows })) as Record<string, unknown>
+    async applyCount(shopId, rows, op) {
+      const r = must(await sb.rpc('apply_count', { p_shop: shopId, p_rows: rows, p_id: op ?? null })) as Record<string, unknown>
       return { items: num(r.items), minus: num(r.minus), plus: num(r.plus) }
     },
     async countList(shopId) {
       const rows = must(await sb.from('stock_counts').select('id, who, items, minus, plus, created_at').eq('shop_id', shopId).order('created_at', { ascending: false }).limit(20))
       return ((rows ?? []) as CountDoc[]).map((r) => ({ ...r, minus: num(r.minus), plus: num(r.plus) }))
     },
-    async importProducts(shopId, rows, mode) {
-      const r = must(await sb.rpc('import_products', { p_shop: shopId, p_rows: rows, p_mode: mode })) as Record<string, unknown>
+    async importProducts(shopId, rows, mode, op) {
+      const r = must(await sb.rpc('import_products', { p_shop: shopId, p_rows: rows, p_mode: mode, p_id: op ?? null })) as Record<string, unknown>
       return { added: num(r.added), updated: num(r.updated) }
     },
 
     async contacts(shopId, kind) {
-      const rows = must(await sb.from('contacts').select('*').eq('shop_id', shopId).eq('kind', kind).order('balance', { ascending: false }))
-      return (rows ?? []).map((r: Record<string, unknown>) => ({ ...(r as unknown as Contact), balance: num(r.balance), bonus: num(r.bonus) }))
+      const rows = await all((a, b) => sb.from('contacts').select('*').eq('shop_id', shopId).eq('kind', kind).eq('archived', false).order('balance', { ascending: false }).order('id').range(a, b))
+      return rows.map((r) => ({ ...(r as unknown as Contact), balance: num(r.balance), bonus: num(r.bonus) }))
     },
     async saveContact(shopId, c) {
+      if (!c.name.trim()) throw new Error('Ismini yozing')
+      if (c.phone) {
+        const same = (must(await sb.from('contacts').select('id, name').eq('shop_id', shopId).eq('kind', c.kind).eq('phone', c.phone).limit(5)) ?? []) as { id: string; name: string }[]
+        const twin = same.some((x) => x.id === c.id) ? undefined : same[0]
+        if (twin) throw new Error(`Bu telefon raqami ro'yxatda bor: ${twin.name}`)
+      }
       const row: Record<string, unknown> = { shop_id: shopId, kind: c.kind, name: c.name, phone: c.phone }
       for (const k of ['address', 'note', 'photo_url'] as const) if (c[k] !== undefined) row[k] = c[k]
       const res = c.id ? await sb.from('contacts').update(row).eq('id', c.id).select().single() : await sb.from('contacts').insert(row).select().single()
@@ -306,8 +343,8 @@ export function createSupabaseApi(url: string, key: string): Api {
       const n = (v: number | null) => (v == null ? null : num(v))
       return rows.map((r) => ({ ...r, delta: num(r.delta), amount: num(r.amount), total: n(r.total), paid: n(r.paid), items: r.items?.map((i: SaleItem) => ({ ...i, qty: num(i.qty), price: num(i.price), total: num(i.total) })) ?? null }))
     },
-    async stockOut(shopId, rows, reason, note) {
-      const r = must(await sb.rpc('stock_out', { p_shop: shopId, p_rows: rows, p_reason: reason, p_note: note })) as Record<string, unknown>
+    async stockOut(shopId, rows, reason, note, op) {
+      const r = must(await sb.rpc('stock_out', { p_shop: shopId, p_rows: rows, p_reason: reason, p_note: note, p_id: op ?? null })) as Record<string, unknown>
       return { items: num(r.items), total: num(r.total) }
     },
     async stockOuts(shopId) {
@@ -327,7 +364,11 @@ export function createSupabaseApi(url: string, key: string): Api {
       if (before) q = q.lt('created_at', before)
       return ((must(await q) ?? []) as unknown as ActivityRow[]).map((r) => ({ ...r, id: String(r.id), amount: r.amount == null ? null : num(r.amount) }))
     },
-    async backup(shopId) { return must(await sb.rpc('backup_shop', { p_shop: shopId })) as Record<string, unknown> },
+    async backup(shopId) { return { manba: 'baza', ...(must(await sb.rpc('backup_shop', { p_shop: shopId })) as Row) } },
+    async restore(shopId, data) {
+      if (data.manba !== 'baza') throw new Error('Bu nusxa namuna rejimidan olingan, bazaga tiklanmaydi')
+      return must(await sb.rpc('restore_shop', { p_shop: shopId, p_data: data })) as Record<string, number>
+    },
     async sellInstallment(shopId, lines, contactId, down, downMethod, months, first, id) {
       const r = must(await sb.rpc('sell_installment', { p_shop: shopId, p_items: saleItems(lines), p_contact: contactId, p_down: down, p_down_method: downMethod, p_months: months, p_first: first, p_id: id ?? null })) as Record<string, unknown>
       return { id: r.id as string, number: r.number as number, total: num(r.total), monthly: num(r.monthly), rest: num(r.rest) }
@@ -358,8 +399,8 @@ export function createSupabaseApi(url: string, key: string): Api {
     },
 
     async v2Customers(shopId) {
-      const rows = must(await sb.rpc('v2_customers', { p_shop: shopId })) as Record<string, unknown>[] | null
-      return (rows ?? []).map((r) => ({ id: String(r.id), name: String(r.name), phone: (r.phone as string | null) ?? null, visits: num(r.visits), spent: num(r.spent), last: num(r.last_days), since: String(r.since), debt: num(r.debt), bonus: num(r.bonus) }))
+      const rows = await all((a, b) => sb.rpc('v2_customers', { p_shop: shopId }).order('id').range(a, b))
+      return rows.map((r) => ({ id: String(r.id), name: String(r.name), phone: (r.phone as string | null) ?? null, visits: num(r.visits), spent: num(r.spent), last: num(r.last_days), since: String(r.since), debt: num(r.debt), bonus: num(r.bonus) }))
     },
     async v2Staff(shopId, from, to) {
       const rows = must(await sb.rpc('v2_staff', { p_shop: shopId, p_from: from.toISOString(), p_to: to.toISOString() })) as Record<string, unknown>[] | null
@@ -386,13 +427,6 @@ export function createSupabaseApi(url: string, key: string): Api {
       const rows = must(await sb.from('ai_logs').select('id, what, who, created_at').eq('shop_id', shopId).gte('created_at', new Date(Date.parse(tashkentToday()) - 5 * 3600000).toISOString()).order('created_at', { ascending: false }).limit(50))
       return (rows ?? []) as AiLog[]
     },
-    async createBranch(shopId, name, address) { return must(await sb.rpc('create_branch', { p_shop: shopId, p_name: name, p_address: address })) as string },
-    async transfer(from, to, items) { must(await sb.rpc('transfer_goods', { p_from: from, p_to: to, p_items: items })) },
-    async transfers(shopId) {
-      const rows = must(await sb.from('transfers').select('*').or(`from_shop.eq.${shopId},to_shop.eq.${shopId}`).order('created_at', { ascending: false }).limit(50))
-      return ((rows ?? []) as Transfer[]).map((r) => ({ ...r, total: num(r.total) }))
-    },
-    async networkReport(shopId, from, to) { return must(await sb.rpc('network_report', { p_shop: shopId, p_from: from.toISOString(), p_to: to.toISOString() })) as NetReport },
 
     async adminSetSettings(p) { must(await sb.rpc('admin_set_settings', { p_data: p })) },
     async isAdmin() {

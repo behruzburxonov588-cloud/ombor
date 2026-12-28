@@ -28,8 +28,8 @@ function span(per: Per): [Date, Date] {
 
 // Xodimlar natijasi: kim qancha sotdi va qaysi soatda xaridor ko'p
 export function Staff() {
-  const { shop, role } = useShop()
-  const owner = role === 'owner'
+  const { shop, can } = useShop()
+  const owner = can('profit')
   const [per, setPer] = useState<Per>('month')
   const [data, setData] = useState<StaffStat[] | null>(null)
   const [heat, setHeat] = useState<HeatCell[]>([])

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
 import { api } from '../lib/api'
 import { formatPhone, initials } from '../lib/format'
-import { openShop } from '../lib/branch'
+import { jobName } from '../net/types'
 import { useSession, useShop } from '../session'
 
 // Chiqishni tasdiqlash: kichik, bitta qatorda
@@ -20,8 +20,8 @@ export function LogoutConfirm({ onCancel }: { onCancel: () => void }) {
 
 // Kompyuter: chap pastdagi profil tugmasi va undan ochiladigan menyu
 export function MeMenu() {
-  const { user, role, shop } = useShop()
-  const { isAdmin, shops } = useSession()
+  const { user, role, job } = useShop()
+  const { isAdmin } = useSession()
   const [open, setOpen] = useState(false)
   const [bye, setBye] = useState(false)
   useEffect(() => {
@@ -35,7 +35,6 @@ export function MeMenu() {
       {open && <div className="mem-pop" role="menu">
         {<>
           <div className="mem-head"><span className="avatar">{initials(user.name || 'U')}</span><div><b>{user.name}</b><small className="num">{user.phone ? formatPhone(user.phone) : ''}</small></div></div>
-          {shops.length > 1 && <>{shops.map((m) => <button key={m.shop.id} role="menuitem" disabled={m.shop.id === shop.id} onClick={() => openShop(m.shop.id)}><Icon name={m.shop.id === shop.id ? 'check' : 'box'} size={18} />{m.shop.name}</button>)}<div className="mem-sep" /></>}
           <Link role="menuitem" to="/profil" onClick={() => setOpen(false)}><Icon name="user" size={18} />Profil</Link>
           <Link role="menuitem" to="/sozlamalar" onClick={() => setOpen(false)}><Icon name="gear" size={18} />Sozlamalar</Link>
           <Link role="menuitem" to="/menyu/printerlar" onClick={() => setOpen(false)}><Icon name="printer" size={18} />Printerlar</Link>
@@ -46,7 +45,7 @@ export function MeMenu() {
       </div>}
       <button className={'mem-btn' + (open ? ' on' : '')} onClick={() => { setOpen(!open); setBye(false) }} aria-haspopup="menu" aria-expanded={open}>
         <span className="avatar">{initials(user.name || 'U')}</span>
-        <span className="mem-who"><b>{user.name}</b><small>{role === 'owner' ? "Do'kon egasi" : 'Sotuvchi'}</small></span>
+        <span className="mem-who"><b>{user.name}</b><small>{jobName(role, job)}</small></span>
         <Icon name="chev" size={16} />
       </button>
     </div>

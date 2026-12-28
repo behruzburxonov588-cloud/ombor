@@ -1,7 +1,7 @@
 import { barcodeBits } from './barcode'
 import { money } from './format'
 import { printLabelPages } from './print'
-import { dotsPerMm, getProfile, type Profile } from './printer'
+import { dotsPerMm, getProfile, mine, readMine, type Profile } from './printer'
 
 export interface LabelItem { name: string; sub?: string; price: number; perKg?: boolean; code: string | null }
 export interface LabelOpts { shop: boolean; name: boolean; price: boolean; cur: boolean; code: boolean; fs: number; barH: number }
@@ -12,9 +12,9 @@ const KEY = 'ombor-etiketka'
 export interface LabelPrefs extends LabelOpts, LabelSize {}
 export const labelPrefs = (): LabelPrefs => {
   const base: LabelPrefs = { w: 58, h: 30, shop: true, name: true, price: true, cur: true, code: true, fs: 100, barH: 100 }
-  try { return { ...base, ...JSON.parse(localStorage.getItem(KEY) || '{}') } } catch { return base }
+  try { return { ...base, ...JSON.parse(readMine(KEY) || '{}') } } catch { return base }
 }
-export const saveLabelPrefs = (p: LabelPrefs) => localStorage.setItem(KEY, JSON.stringify(p))
+export const saveLabelPrefs = (p: LabelPrefs) => localStorage.setItem(mine(KEY), JSON.stringify(p))
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!)
 

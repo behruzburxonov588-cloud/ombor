@@ -7,13 +7,17 @@ import { planOf, versionOf, aiDaysLeft, AI_PRICE } from '../lib/plan'
 import { VersionCards } from '../components/VersionCards'
 import { DatePick } from '../components/DateField'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { reqText } from '../components/RequestBox'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
 import { useSession } from '../session'
 import { AdminPay, AdminPaySettings } from '../v2/AdminPay'
+import { AdminWeb } from '../online/AdminWeb'
+import { BoardTab, HelpTab, LimitForm } from '../net/AdminNet'
+import type { AdminBoard, SupportRow } from '../net/types'
 
-type Tab = 'shops' | 'requests' | 'codes' | 'pay' | 'set'
+type Tab = 'home' | 'help' | 'shops' | 'requests' | 'codes' | 'pay' | 'web' | 'set'
 const MONTHS = [{ value: '0', label: 'Sinov (21 kun)' }, ...[1, 3, 6, 12].map((m) => ({ value: String(m), label: m + ' oy' }))]
 const today = () => new Date(new Date().toDateString())
 const status = (s: AdminShop): [string, string] => s.blocked ? ['Bloklangan', 'bad'] : new Date(s.paid_until) < today() ? ["Muddati o'tgan", 'warn'] : ['Faol', 'ok']
@@ -28,7 +32,7 @@ const ago = (iso?: string | null) => {
 export function Admin() {
   const toast = useToast()
   const { membership } = useSession()
-  const [tab, setTab] = useState<Tab>('shops')
+  const [tab, setTab] = useState<Tab>('home'), [board, setBoard] = useState<AdminBoard | null>(null), [help, setHelp] = useState<SupportRow[] | null>(null)
   const [list, setList] = useState<AdminShop[]>([])
   const [reqs, setReqs] = useState<ShopRequest[]>([])
   const [codes, setCodes] = useState<AdminCode[]>([])
@@ -42,11 +46,13 @@ export function Admin() {
     api.adminShops().then((l) => { setList(l); setOpen((o) => (o ? l.find((x) => x.id === o.id) ?? null : null)) }).catch((e) => toast(errText(e), 'err'))
     api.adminRequests().then(setReqs).catch(() => {})
     api.adminCodes().then(setCodes).catch(() => {})
+    api.net.adminBoard().then(setBoard).catch((e) => toast(errText(e), 'err')); api.net.adminSupport().then(setHelp).catch(() => {})
   }
   useEffect(() => { load() }, [])
   const act = async (f: () => Promise<unknown>, ok: string) => { try { await f(); toast(ok); load() } catch (e) { toast(errText(e), 'err') } }
 
-  const asks = reqs.filter((r) => r.kind !== 'pay'), pays = reqs.filter((r) => r.kind === 'pay')
+  const asks = reqs.filter((r) => r.kind !== 'pay' && r.kind !== 'web'), pays = reqs.filter((r) => r.kind === 'pay' || r.kind === 'web')
+  const helpWait = (help ?? []).filter((x) => !x.answer).length
   const pending = asks.filter((r) => r.status === 'pending'), payWait = pays.filter((r) => r.status === 'pending').length
   const soon = list.filter((s) => { const d = (new Date(s.paid_until).getTime() - today().getTime()) / 86400000; return d >= 0 && d <= 7 }).length
   const shown = list.filter((s) => (filter === 'all' || status(s)[1] === filter) &&
@@ -62,9 +68,12 @@ export function Admin() {
       <aside className="side admin-side">
         <div className="brand"><div className="brand-ic"><Icon name="shield" /></div><div><b>Ombor Pro</b><small style={{ color: 'var(--gold)' }}>Admin panel</small></div></div>
         <nav className="nav">
+          <a className={tab === 'home' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('home') }}><Icon name="home" /><span className="lbl">Umumiy</span></a>
           <a className={tab === 'shops' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('shops') }}><Icon name="box" /><span className="lbl">Do'konlar</span></a>
           <a className={tab === 'requests' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('requests') }}><Icon name="device" /><span className="lbl">So'rovlar</span>{pending.length > 0 && <span className="badge">{pending.length}</span>}</a>
           <a className={tab === 'pay' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('pay') }}><Icon name="wallet" /><span className="lbl">To'lovlar</span>{payWait > 0 && <span className="badge">{payWait}</span>}</a>
+          <a className={tab === 'web' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('web') }}><Icon name="globe" /><span className="lbl">Onlayn</span></a>
+          <a className={tab === 'help' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('help') }}><Icon name="chat" /><span className="lbl">Yordam</span>{helpWait > 0 && <span className="badge">{helpWait}</span>}</a>
           <a className={tab === 'codes' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('codes') }}><Icon name="check" /><span className="lbl">Kodlar</span></a>
           <a className={tab === 'set' ? 'active' : ''} href="#" onClick={(e) => { e.preventDefault(); setTab('set') }}><Icon name="gear" /><span className="lbl">Narx va karta</span></a>
         </nav>
@@ -76,7 +85,7 @@ export function Admin() {
         </div>
       </aside>
       <main className="main">
-        <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
+        <div className="stats-grid" style={{ display: ['web', 'home', 'help'].includes(tab) ? 'none' : 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 14 }}>
           <div className="card pad"><div className="muted">Do'konlar</div><b className="num" style={{ fontSize: 28 }}>{list.length}</b></div>
           <div className="card pad"><div className="muted">Faol</div><b className="num" style={{ fontSize: 28, color: 'var(--teal-d)' }}>{list.filter((s) => status(s)[1] === 'ok').length}</b></div>
           <div className="card pad" style={{ background: 'var(--gold-l)', color: 'var(--gold-d)' }}><div>7 kunda tugaydi</div><b className="num" style={{ fontSize: 28 }}>{soon}</b></div>
@@ -84,6 +93,8 @@ export function Admin() {
           <div className="card pad"><div className="muted">Bugungi savdo (hammasi)</div><b className="num" style={{ fontSize: 22 }}>{money(todayAll)}</b></div>
         </div>
 
+        {tab === 'home' && <BoardTab key={board ? 1 : 0} b={board} go={setTab} />}
+        {tab === 'help' && <HelpTab list={help} onDone={(l) => { setHelp(l); load() }} />}
         {tab === 'shops' && <>
           <div className="head"><h1>Do'konlar</h1>
             <div className="row sp" style={{ alignItems: 'center' }}>
@@ -135,6 +146,7 @@ export function Admin() {
         </>}
 
         {tab === 'pay' && <AdminPay list={pays} onChanged={load} />}
+        {tab === 'web' && <AdminWeb toPay={() => setTab('pay')} />}
         {tab === 'set' && <AdminPaySettings />}
         {tab === 'codes' && <>
           <div className="head"><h1>Aktivatsiya kodlari</h1>
@@ -152,19 +164,19 @@ export function Admin() {
                   <td>{c.months ? c.months + ' oy' : 'Sinov'}</td>
                   <td className="num">{dateOf(c.created_at)}</td>
                   <td>{c.used_at ? <span className="tag info">Ishlatilgan: {c.shop_name}</span> : <span className="tag ok">Bo'sh</span>}</td>
-                  <td style={{ textAlign: 'right' }}>{!c.used_at && <button className="btn ghost" style={{ minHeight: 36, color: 'var(--red)' }} onClick={() => confirm(`${c.code} o'chirilsinmi?`) && act(() => api.adminDeleteCode(c.code), "O'chirildi")}>O'chirish</button>}</td>
+                  <td style={{ textAlign: 'right' }}>{!c.used_at && <button className="btn ghost" style={{ minHeight: 36, color: 'var(--red)' }} onClick={async () => await ask({ title: `${c.code} o'chirilsinmi?`, ok: "O'chirish", danger: true }) && act(() => api.adminDeleteCode(c.code), "O'chirildi")}>O'chirish</button>}</td>
                 </tr>
               ))}</tbody>
             </table>}
           </div>
         </>}
       </main>
-      {open && <ShopDrawer s={open} onClose={() => setOpen(null)} onChanged={load} />}
+      {open && <ShopDrawer s={open} own={board?.own[open.id] ?? {}} onClose={() => setOpen(null)} onChanged={load} />}
     </div>
   )
 }
 
-function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => void; onChanged: () => void }) {
+function ShopDrawer({ s, own, onClose, onChanged }: { s: AdminShop; own: AdminBoard['limits']; onClose: () => void; onChanged: () => void }) {
   const toast = useToast()
   const [plan, setPlan] = useState(planOf(s))
   const [limit, setLimit] = useState(s.device_limit)
@@ -190,7 +202,7 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
     try { await api.adminBlock(s.id, !s.blocked); toast(s.blocked ? 'Blokdan chiqarildi' : 'Bloklandi'); onChanged() } catch (e) { toast(errText(e), 'err') }
   }
   async function rmDev(d: Device) {
-    if (!confirm(`"${d.name ?? 'Qurilma'}" o'chirilsinmi?`)) return
+    if (!await ask({ title: `"${d.name ?? 'Qurilma'}" uzilsinmi?`, text: 'Bu qurilma qayta kirganda yana ro\'yxatga olinadi.', ok: 'Uzish', danger: true })) return
     try { await api.removeDevice(d.id); loadSub(); onChanged() } catch (e) { toast(errText(e), 'err') }
   }
 
@@ -238,6 +250,8 @@ function ShopDrawer({ s, onClose, onChanged }: { s: AdminShop; onClose: () => vo
           <button className="btn" style={{ flex: 1 }} disabled={!dirty} onClick={save}>Saqlash</button>
           <button className={'btn ' + (s.blocked ? 'ok' : 'danger')} onClick={block}>{s.blocked ? 'Blokdan chiqarish' : 'Bloklash'}</button>
         </div>
+
+        {!s.parent_name && <LimitForm key={JSON.stringify(own)} title="Filial va xodim chegarasi" sub="Faqat shu biznes uchun. Bo'sh qolsa, versiya qoidasi ishlaydi." keys={['branches', 'staff']} now={own} shop={s.id} />}
 
         <section className="card" style={{ overflow: 'hidden' }}>
           <div style={{ padding: '12px 16px', fontWeight: 700 }}>Qurilmalar ({devs.length})</div>

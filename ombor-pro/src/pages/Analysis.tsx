@@ -12,8 +12,8 @@ const daysAgo = (iso: string | null) => iso ? Math.floor((Date.now() - new Date(
 
 // Qaysi tovar yaxshi ketyapti, qaysi turib qolgan, qaysi tez tugaydi
 export function Analysis() {
-  const { shop, role } = useShop()
-  const owner = role === 'owner'
+  const { shop, can } = useShop()
+  const buy = can('buy')
   const [days, setDays] = useState(30)
   const [list, setList] = useState<ProductStat[] | null>(null)
   const [err, setErr] = useState('')
@@ -43,7 +43,7 @@ export function Analysis() {
       {!list ? <div className="card empty">Hisoblanmoqda…</div> : <>
         <div className="stats">
           <Stat icon="box" label="Mahsulot turlari" value={d.count} sub="omborda bor" />
-          <Stat icon="wallet" tone="teal" label="Ombordagi tovar" value={money(d.valSell)} sub={owner ? `sotuv narxida · kelishi ${money(d.valBuy)}` : 'sotuv narxida'} />
+          <Stat icon="wallet" tone="teal" label="Ombordagi tovar" value={money(d.valSell)} sub={buy ? `sotuv narxida · kelishi ${money(d.valBuy)}` : 'sotuv narxida'} />
           <Stat icon="alert" tone="gold" label="Kam qolgan" value={d.low.length} sub="buyurtma qilish kerak" />
           <Stat icon="x" tone="red" label="Tugagan" value={d.out.length} sub="omborda qolmagan" />
         </div>
@@ -60,7 +60,7 @@ export function Analysis() {
                   <b className="num">{money(p.revenue)}</b>
                 </div>
                 <div className="bar"><i style={{ width: `${Math.max(4, (p.revenue / d.maxRev) * 100)}%` }} /></div>
-                <div className="muted num" style={{ fontSize: 13 }}>sotildi {qty(p.sold, p.unit)} · qoldi {qty(p.stock, p.unit)}{owner && p.profit != null ? ` · foyda ${money(p.profit)}` : ''}</div>
+                <div className="muted num" style={{ fontSize: 13 }}>sotildi {qty(p.sold, p.unit)} · qoldi {qty(p.stock, p.unit)}{can('profit') && p.profit != null ? ` · foyda ${money(p.profit)}` : ''}</div>
               </div>
             </div>
           ))}

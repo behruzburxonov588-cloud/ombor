@@ -20,16 +20,21 @@ export const MODES: { value: PrintMode; label: string; hint: string; kinds: Prin
   { value: 'zpl', label: 'ZPL', hint: 'Zebra va unga mos printerlar', kinds: ['etiketka'] },
 ]
 const BASE: Profile = { printer: '', mode: 'driver', dpi: 203, density: 3, paper: 80, font: 100, margin: 1, cut: false, gap: 2, dx: 0, dy: 0 }
+/** Sozlama shu kompyuterda, har filial uchun alohida. Filialda hali sozlanmagan bo'lsa, kompyuterning umumiy sozlamasi olinadi */
+let place = ''
+export const printShop = (id: string) => { if (place === id) return; place = id; subs.forEach((f) => f()) }
+export const mine = (k: string) => (place ? `${k}@${place}` : k)
+export const readMine = (k: string) => localStorage.getItem(mine(k)) ?? localStorage.getItem(k)
 const key = (k: PrintKind) => 'ombor-printer-' + k
+const subs = new Set<() => void>()
 
 export function getProfile(k: PrintKind): Profile {
   const old = k === 'chek' ? localStorage.getItem('ombor-paper') : null
   const base = { ...BASE, ...(old ? { paper: (old === '58' ? 58 : old === '80' ? 80 : 'etk') as Paper } : {}) }
-  try { return { ...base, ...JSON.parse(localStorage.getItem(key(k)) || '{}') } } catch { return base }
+  try { return { ...base, ...JSON.parse(readMine(key(k)) || '{}') } } catch { return base }
 }
-const subs = new Set<() => void>()
 export const onProfile = (f: () => void) => { subs.add(f); return () => { subs.delete(f) } }
-export function saveProfile(k: PrintKind, p: Profile) { localStorage.setItem(key(k), JSON.stringify(p)); subs.forEach((f) => f()) }
+export function saveProfile(k: PrintKind, p: Profile) { localStorage.setItem(mine(key(k)), JSON.stringify(p)); subs.forEach((f) => f()) }
 
 /** Drayversiz printer o'z tilini o'zi aytadi, shunga qarab sozlaymiz */
 export function presetFor(k: PrintKind, x: { name: string; lang?: string; direct?: boolean; dpi: number }): Partial<Profile> {
@@ -55,5 +60,5 @@ export const configured = (k: PrintKind) => !!getProfile(printerFor(k)).printer
 export const dotsPerMm = (dpi: number) => (dpi === 203 ? 8 : dpi / 25.4)
 
 const AUTO = 'ombor-print-after-sale'
-export const autoPrint = () => localStorage.getItem(AUTO) === '1'
-export const setAutoPrint = (v: boolean) => localStorage.setItem(AUTO, v ? '1' : '0')
+export const autoPrint = () => readMine(AUTO) === '1'
+export const setAutoPrint = (v: boolean) => localStorage.setItem(mine(AUTO), v ? '1' : '0')

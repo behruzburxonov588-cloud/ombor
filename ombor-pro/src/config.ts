@@ -4,3 +4,6 @@
 // Bo'sh qolsa, ilova "namuna rejimi"da ishlaydi (ma'lumotlar faqat shu brauzerda saqlanadi).
 export const SUPABASE_URL = import.meta.env.VITE_SUPABASE_URL ?? ''
 export const SUPABASE_ANON_KEY = import.meta.env.VITE_SUPABASE_ANON_KEY ?? ''
+/** Mijozlar do'koni alohida manzilda turadi. Bo'sh bo'lsa, do'kon shu saytning /shop/ bo'limida ochiladi */
+export const SHOP_URL = (import.meta.env.VITE_SHOP_URL ?? '').replace(/\/$/, '')
+export const onShopSite = () => !!SHOP_URL && location.origin === SHOP_URL

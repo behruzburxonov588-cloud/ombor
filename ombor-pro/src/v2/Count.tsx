@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ProductsHeader } from '../components/ProductsTabs'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { Thumb } from '../components/Thumb'
 import { useToast } from '../components/Toast'
 import { Picker } from '../components/Picker'
@@ -72,7 +73,7 @@ export function Count() {
     if (!dr) return
     const out = rows.filter((r) => r.g).map((r) => ({ product_id: r.p.id, counted: r.g!.c, seen: r.g!.seen }))
     const left = rows.length - out.length
-    if (!confirm(`${out.length} ta tovarning qoldig'i to'g'rilanadi.${left ? ` Sanalmagan ${left} ta tovar o'zgarmaydi.` : ''} Yakunlansinmi?`)) return
+    if (!await ask({ title: 'Sanash yakunlansinmi?', text: `${out.length} ta tovarning qoldig'i to'g'rilanadi.${left ? ` Sanalmagan ${left} ta tovar o'zgarmaydi.` : ''}`, ok: 'Yakunlash' })) return
     setBusy(true)
     try {
       const r = await api.applyCount(shop.id, out)
@@ -116,7 +117,7 @@ export function Count() {
         <div className="cp-n num bad"><small>Kamomad</small><b>{minus ? '−' : ''}{money(minus)}</b></div>
         <div className="cp-n num over"><small>Ortiqcha</small><b>{plus ? '+' : ''}{money(plus)}</b></div>
         <button className="btn ok big" disabled={!done || busy} onClick={finish}><Icon name="check" size={20} />{busy ? 'Saqlanmoqda…' : 'Yakunlash'}</button>
-        <button className="btn ghost" onClick={() => (!done || confirm("Sanash bekor qilinsinmi? Yozgan sonlaringiz o'chadi.")) && setDr(null)}>Bekor qilish</button>
+        <button className="btn ghost" onClick={async () => { if (!done || await ask({ title: 'Sanash bekor qilinsinmi?', text: "Yozgan sonlaringiz o'chadi.", ok: 'Bekor qilish', danger: true })) setDr(null) }}>Bekor qilish</button>
       </section>
 
       <section className="card" style={{ overflow: 'hidden' }}>

@@ -1230,6 +1230,8 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .tp-chat { background: #CFDCE6 radial-gradient(circle at 20% 20%, #DCE7EE 0 2px, transparent 3px) 0 0 / 26px 26px; border-radius: 22px; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; min-height: 470px }
 .tp-msg { background: #fff; border-radius: 14px 14px 14px 4px; padding: 10px 12px 18px; font-size: 13.5px; line-height: 1.45; position: relative; max-width: 94%; box-shadow: 0 1px 1px rgba(0,0,0,.08) }
 .tp-msg p { margin: 6px 0 0 }
+.tp-keys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 10px 2px 2px } .tp-keys span { background: #22314A; color: #fff; border-radius: 10px; padding: 11px 6px; font-size: 13px; text-align: center } .tp-keys span:first-child { grid-column: 1 / -1 }
+.tp-hint { color: #A9BAD3; font-size: 12.5px; text-align: center; margin: 8px 6px 4px }
 .tp-t { position: absolute; right: 10px; bottom: 4px; font-size: 11px; color: #8A97A8 }
 @media (max-width: 1100px) { .tg-grid { grid-template-columns: 1fr } .tg-phone { position: static; max-width: 380px } }
 /* Xodimlar */

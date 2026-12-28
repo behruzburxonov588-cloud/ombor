@@ -5,7 +5,7 @@ import { useShop } from '../session'
 import { Icon } from './Icon'
 import { useToast } from './Toast'
 
-export function PhotoPicker({ url, name, onChange, size = 96, compact = false }: { url: string | null; name: string; onChange: (u: string | null) => void; size?: number; compact?: boolean }) {
+export function PhotoPicker({ url, name, onChange, size = 96, compact = false, max }: { url: string | null; name: string; onChange: (u: string | null) => void; size?: number; compact?: boolean; max?: number }) {
   const { shop } = useShop()
   const toast = useToast()
   const cam = useRef<HTMLInputElement>(null)
@@ -14,7 +14,7 @@ export function PhotoPicker({ url, name, onChange, size = 96, compact = false }:
   async function pick(f: File | undefined) {
     if (!f) return
     setBusy(true)
-    try { onChange(await api.uploadPhoto(shop.id, await shrinkPhoto(f))) } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
+    try { onChange(await api.uploadPhoto(shop.id, await shrinkPhoto(f, max))) } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
   }
   // Ixcham: bitta kvadrat tugma (telefonda kamera yoki galereyani o'zi taklif qiladi)
   if (compact) return (

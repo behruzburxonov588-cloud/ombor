@@ -73,7 +73,9 @@ export function Shift() {
   const touched = byTotal ? totTxt.trim() !== '' : NOTES.some((n) => cnt[n] != null)
   const diff = counted - (s?.expected ?? 0)
 
+  const why = touched && diff !== 0 && !note.trim()
   async function close() {
+    if (why) return toast("Kassada farq bor. Sababini izohga yozing", 'err')
     setBusy(true)
     try {
       const h = await api.shiftClose(shop.id, counted, note.trim() || null)
@@ -161,7 +163,7 @@ export function Shift() {
               <span><small>Bo'lishi kerak</small><b>{money(s.expected)}</b></span>
               {touched && <span className="d"><small>{diff === 0 ? "Farq yo'q" : diff < 0 ? 'Kamomad' : 'Ortiqcha'}</small><b>{diff === 0 ? <><Icon name="check" size={22} />To'g'ri</> : sign(diff)}</b></span>}
             </div>
-            <label className="lb">Izoh {touched && diff < 0 ? '(kamomad sababi)' : '(ixtiyoriy)'}<input className="fld" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Masalan: mijozga qaytim ko'p berildi" /></label>
+            <label className="lb">{!touched || diff === 0 ? 'Izoh (ixtiyoriy)' : diff < 0 ? 'Kamomad sababi' : 'Ortiqcha pul sababi'}<input className="fld" required={touched && diff !== 0} aria-invalid={why} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Masalan: mijozga qaytim ko'p berildi" /></label>
             <div className="row">
               <button className="btn ok big" style={{ flex: 1 }} disabled={busy || (!touched && s.expected !== 0)} onClick={close}><Icon name="lock" size={20} />{busy ? 'Yopilmoqda…' : 'Smenani yopish'}</button>
               <button className="btn sec big" onClick={() => setClosing(false)}>Bekor</button>

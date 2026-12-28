@@ -1,0 +1,8 @@
+{
+  "name": "dokon",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "vars": { "ROL": "dokon", "BAZA": "https://dxfxidgzmbxvkyabflpb.supabase.co", "KALIT": "sb_publishable_b6OwFKSeSWm-uNDo32amzw_lSYz9a65" },
+  "assets": { "directory": "../dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/*", "!/assets/*", "!/bezak/*", "!/tovar/*", "!/dastur/*", "!/favicon.svg"] }
+}

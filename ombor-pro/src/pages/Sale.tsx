@@ -3,6 +3,8 @@ import { api } from '../lib/api'
 import type { Product } from '../lib/types'
 import { money, qty } from '../lib/format'
 import { useShop } from '../session'
+import { useWaiting, waitingQty } from '../lib/offline'
+import { Pending } from '../net/Pending'
 import { Icon } from '../components/Icon'
 import { flyToCart } from '../lib/motion'
 import { Thumb } from '../components/Thumb'
@@ -12,18 +14,19 @@ import { useToast } from '../components/Toast'
 import { useNavigate } from 'react-router-dom'
 import { resolveScan } from '../lib/barcode'
 import { beep, isDesktop, useScanner } from '../lib/scanner'
-import { lineSum, useCart } from '../lib/cart'
+import { cartNow, inLines, lineSum, r3, useCart } from '../lib/cart'
 import { WeighDialog } from '../components/WeighDialog'
 import { Empty } from '../components/Empty'
 import { Link } from 'react-router-dom'
-import { useKind } from '../lib/kind'
+import { useKind, sizeRank } from '../lib/kind'
 import { usdSell, fmtUsd } from '../lib/usd'
 
 export function Sale() {
-  const { shop } = useShop()
+  const { shop, user } = useShop()
   const toast = useToast()
   const nav = useNavigate()
-  const [items, setItems] = useState<Product[]>([])
+  // Internetsiz sotilgani hali bazada yo'q: qoldiqdan shu yerda ayiriladi
+  const [raw, setRaw] = useState<Product[]>([]), pend = useWaiting(shop.id, user.id), items = useMemo(() => { const m = waitingQty(shop.id); return m.size ? raw.map((p) => (m.has(p.id) ? { ...p, stock: r3(Math.max(0, p.stock - m.get(p.id)!)) } : p)) : raw }, [raw, pend.length, shop.id])
   // Savatdagi yakuniy summa (chegirma va bonusdan keyin)
   const [cartTotal, setCartTotal] = useState<number | null>(null)
   // Savat ekranda ko'rinib tursa, pastdagi "Sotish" tasmasi yashiriladi
@@ -40,7 +43,14 @@ export function Sale() {
   const search = useRef<HTMLInputElement>(null)
 
   const [rank, setRank] = useState<Record<string, number>>({})
-  useEffect(() => { api.products(shop.id).then(setItems).catch(() => {}) }, [shop.id, tick])
+  const ready = useRef(false), early = useRef<string[]>([])
+  useEffect(() => { api.products(shop.id).then((l) => { ready.current = true; setRaw(l.map((p) => (p.reserved ? { ...p, stock: r3(Math.max(0, p.stock - p.reserved)) } : p))) }).catch(() => {}) }, [shop.id, tick])
+  // Boshqa telefonda yuk kelgan yoki sotilgan bo'lishi mumkin: oynaga qaytilganda va har daqiqada qoldiq yangilanadi
+  useEffect(() => {
+    const f = () => { if (!document.hidden) setTick((t) => t + 1) }
+    const t = window.setInterval(f, 60000)
+    window.addEventListener('focus', f); window.addEventListener('ombor-web-new', f); return () => { window.clearInterval(t); window.removeEventListener('ombor-web-new', f); window.removeEventListener('focus', f) }
+  }, [])
   // Ko'p sotiladigan tovarlar birinchi turadi: kassir tez topadi
   useEffect(() => { api.productStats(shop.id, 30).then((l) => setRank(Object.fromEntries(l.map((x) => [x.id, x.sold ? x.revenue : 0])))).catch(() => {}) }, [shop.id])
   useEffect(() => {
@@ -50,8 +60,9 @@ export function Sale() {
 
   const shown = useMemo(() => {
     const s = q.trim().toLowerCase()
-    const w = s.split(/\s+/), l = s ? items.filter((p) => { const n = p.name.toLowerCase(); return w.every((x) => n.includes(x)) || p.barcode === s }) : items
-    return [...l].sort((a, b) => (rank[b.id] ?? 0) - (rank[a.id] ?? 0))
+    const w = s.replace(/(\d)\.(\d)/g, '$1,$2').split(/\s+/), l = s ? items.filter((p) => { const n = (p.name + (p.size ? ' ' + p.size : '')).toLowerCase(); return w.every((x) => n.includes(x)) || p.barcode === s }) : items
+    // Qolmagan tovar oxirida turadi: yo'lda xalaqit bermaydi
+    return [...l].sort((a, b) => Number(a.stock <= 0) - Number(b.stock <= 0) || (rank[b.id] ?? 0) - (rank[a.id] ?? 0))
   }, [q, items, rank])
 
   const [unknown, setUnknown] = useState<string | null>(null)
@@ -71,32 +82,46 @@ export function Sale() {
       out[at[k]].items.push(p)
     }
     const letters = kind.sizes[0]?.list ?? []
-    const rank = (z: string | null) => { const v = (z ?? '').toUpperCase(); if (/^\d+([.,]\d+)?$/.test(v)) return 1000 + parseFloat(v.replace(',', '.')); const i = letters.indexOf(v); return i < 0 ? 5000 : i }
-    for (const g of out) g.items.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size), undefined, { numeric: true }))
+    for (const g of out) g.items.sort((a, b) => sizeRank(kind.pack ? [] : letters, a.size) - sizeRank(kind.pack ? [] : letters, b.size) || String(a.size).localeCompare(String(b.size), undefined, { numeric: true }))
     return out
-  }, [shown, kind.sizes, cat, q])
+  }, [shown, kind.sizes, kind.pack, cat, q])
   // Savatdagi soni kartochkada ko'rinadi; bosilganda kartochka "javob beradi"
   const inCart = useMemo(() => { const m: Record<string, number> = {}; for (const l of lines) m[l.product.id] = (m[l.product.id] ?? 0) + l.qty; return m }, [lines])
   const [hit, setHit] = useState<{ id: string; n: number }>({ id: '', n: 0 })
 
-  function add(p: Product, w: number | null = null) {
-    if (p.is_weighed && w == null) { setWeigh(p); return }
+  // Ombordagi hozirgi qoldiq: savatdagi eski nusxadan emas, ro'yxatdan olinadi
+  const stocks = useMemo(() => new Map(items.map((p) => [p.id, p.stock])), [items])
+  const canAdd = (p: Product) => r3((stocks.get(p.id) ?? p.stock) - inLines(cartNow(), p.id))
+
+  /** Omborda bo'lmasa savatga tushmaydi va sababi aytiladi */
+  function add(p: Product, w: number | null = null): boolean {
+    const have = stocks.get(p.id) ?? p.stock, left = canAdd(p), nm = p.name + (p.size ? ' ' + p.size : '')
+    if (left <= 0 || (!p.is_weighed || w != null) && (w ?? 1) > left) {
+      beep(false); setTick((t) => t + 1) // qoldiq hozirgina o'zgargan bo'lsa, keyingi bosishda sotiladi
+      toast(have <= 0 ? `${nm} qolmagan` : `${nm}: faqat ${qty(have, p.unit)} bor`, 'err')
+      return false
+    }
+    if (p.is_weighed && w == null) { setWeigh(p); return true }
     setHit((h) => ({ id: p.id, n: h.n + 1 }))
     setLines((cur) => {
       const i = cur.findIndex((l) => l.product.id === p.id && !p.is_weighed)
       if (i >= 0) { const n = [...cur]; n[i] = { ...n[i], qty: n[i].qty + 1 }; return [...n.slice(0, i), ...n.slice(i + 1), n[i]] }
       return [...cur, { product: p, qty: w ?? 1, price: p.sell_price }]
     })
+    return true
   }
 
   // Skaner: kod kelishi bilan savatga tushadi (maydonni bosish shart emas)
   function scan(code: string) {
+    // Tovarlar hali yuklanmagan bo'lsa kod kutib turadi, "bunday tovar yo'q" deyilmaydi
+    if (!ready.current) { early.current.push(code); return }
     window.dispatchEvent(new Event('ombor-scan'))
     const r = resolveScan(code, items)
-    if (r) { beep(); add(r.product, r.qty); setQ('') }
+    if (r) { if (add(r.product, r.qty)) beep(); setQ('') }
     else { beep(false); setUnknown(code); setQ('') }
   }
   useScanner(scan, !unknown && !weigh)
+  useEffect(() => { if (ready.current) early.current.splice(0).forEach(scan) }, [items])
 
   function onEnter() {
     const s = q.trim(); if (!s) return
@@ -119,6 +144,7 @@ export function Sale() {
   return (
     <>
       <SaleHeader refreshKey={tick} />
+      <Pending onSent={() => setTick((t) => t + 1)} />
       <div className="cols">
         <section className="col-main">
           <div style={{ position: 'relative' }}>
@@ -146,11 +172,12 @@ export function Sale() {
             {tiles.map(({ key, items: g }, at) => {
               const p = g[0]; const grp = g.length > 1
               const c = g.reduce((a, x) => a + (inCart[x.id] ?? 0), 0)
-              const stock = g.reduce((a, x) => a + x.stock, 0); const low = g.every((x) => x.stock <= x.min_stock)
+              const stock = g.reduce((a, x) => a + x.stock, 0); const gone = g.every((x) => x.stock <= 0), low = !gone && g.every((x) => x.stock <= x.min_stock)
               const prices = g.map((x) => x.sell_price); const minP = Math.min(...prices)
               return (
-              <button key={key} className={'tile' + (low ? ' low' : '') + (c ? ' in' : '') + (q.trim() && !at ? ' first' : '')} onClick={(e) => { if (grp) return setSzPick(g); if (!p.is_weighed) flyToCart(e.currentTarget); add(p) }}>
+              <button key={key} className={'tile' + (gone ? ' gone' : '') + (low ? ' low' : '') + (c ? ' in' : '') + (q.trim() && !at ? ' first' : '')} onClick={(e) => { if (grp && !gone) return setSzPick(g); const el = e.currentTarget; if (add(p) && !p.is_weighed) flyToCart(el) }}>
                 {g.some((x) => x.id === hit.id) && <span className="t-hit" key={hit.n} />}
+                {gone && <span className="t-gone">Qolmagan</span>}
                 {c ? <span className="t-q num" key={'q' + c}>{p.is_weighed ? qty(c, 'kg') : '× ' + qty(c)}</span> : null}
                 {q.trim() && !at ? <kbd className="t-ent only-lg">Enter</kbd> : null}
                 <Thumb p={p} size={-1} h={84} />
@@ -158,13 +185,13 @@ export function Sale() {
                 {(grp || (p.size && kind.sizes.length > 0)) && <span className="t-sz">{g.map((x) => <i key={x.id} className={x.stock <= 0 ? 'out' : ''}>{x.size}</i>)}</span>}
                 <span className="t-bot">
                   <span className="pr num">{money(minP)}{p.is_weighed ? <small>/kg</small> : null}{grp && new Set(prices).size > 1 ? <small> dan</small> : null}{!grp && usdSell(p) ? <span className="cur-tag">{fmtUsd(usdSell(p))}</span> : null}</span>
-                  <span className="st num">{low ? 'Kam: ' : ''}{qty(stock, p.unit)}</span>
+                  <span className="st num">{gone ? '' : (low ? 'Kam: ' : '') + qty(stock, p.unit)}</span>
                 </span>
               </button>
             )})}
           </div>
         </section>
-        <Checkout lines={lines} setLines={setLines} onSold={() => { setTick((t) => t + 1); setQ('') }} />
+        <Checkout lines={lines} setLines={setLines} stocks={stocks} onFail={() => setTick((t) => t + 1)} onSold={() => { setTick((t) => t + 1); setQ('') }} />
       </div>
       {lines.length > 0 && !savatSeen && (
         <button className="cart-bar" onClick={() => document.getElementById('savat')?.scrollIntoView({ behavior: 'smooth' })}>
@@ -182,9 +209,9 @@ export function Sale() {
             </div>
             <div className="szd-grid">
               {szPick.map((x) => (
-                <button key={x.id} className={'szd' + (x.stock > 0 && x.stock <= x.min_stock ? ' low' : '')} onClick={() => { add(x); setSzPick(null) }}>
+                <button key={x.id} disabled={x.stock <= 0} className={'szd' + (x.stock > 0 && x.stock <= x.min_stock ? ' low' : '')} onClick={() => { add(x); setSzPick(null) }}>
                   <b>{x.size}</b>
-                  <small className="num">{x.stock > 0 ? qty(x.stock, x.unit) : 'tugagan'}</small>
+                  <small className="num">{x.stock > 0 ? qty(x.stock, x.unit) : 'qolmagan'}</small>
                   {new Set(szPick.map((y) => y.sell_price)).size > 1 && <small className="num" style={{ color: 'var(--ink)', fontWeight: 700 }}>{money(x.sell_price)}{usdSell(x) ? ` · ${fmtUsd(usdSell(x))}` : ''}</small>}
                   {inCart[x.id] ? <span className="inc num">savatda {qty(inCart[x.id])}</span> : null}
                 </button>
@@ -193,7 +220,7 @@ export function Sale() {
           </div>
         </div>
       )}
-      {weigh && <WeighDialog p={weigh} onClose={() => setWeigh(null)} onAdd={(kg) => { add(weigh, kg); setWeigh(null) }} />}
+      {weigh && <WeighDialog p={weigh} max={canAdd(weigh)} onClose={() => setWeigh(null)} onAdd={(kg) => { add(weigh, kg); setWeigh(null) }} />}
       {unknown && (
         <div className="modal-wrap" onClick={() => setUnknown(null)}>
           <div className="modal" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Kod topilmadi">

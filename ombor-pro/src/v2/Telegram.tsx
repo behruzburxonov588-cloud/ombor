@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { Picker } from '../components/Picker'
 import { useToast } from '../components/Toast'
 import { api, errText } from '../lib/api'
@@ -14,6 +15,7 @@ const OPTS: { k: Key; t: string; s: string; time?: boolean }[] = [
   { k: 'low', t: 'Tovar tugayotganda', s: "Qoldig'i eng kam chegaradan tushsa" },
   { k: 'off', t: 'Katta chegirma berilsa', s: '10% dan ortiq chegirma bilan sotilganda' },
   { k: 'back', t: 'Chek qaytarilsa', s: 'Qaysi chek, kim qaytardi, summasi' },
+  { k: 'web', t: 'Onlayn buyurtmalar', s: "Yangi buyurtma, mijoz xabari, to'lov cheki va do'kon muddati" },
   { k: 'week', t: 'Haftalik xulosa', s: "Har dushanba ertalab: o'tgan hafta bilan solishtirish" },
 ]
 
@@ -53,7 +55,7 @@ export function TelegramSec() {
         <div style={{ flex: 1 }}><h2>{linked ? 'Telegram ulangan' : 'Telegramni ulang'}</h2><div className="sub">{linked ? 'Xabarlar shu odamlarga boradi' : "Do'kondan uzoqda bo'lsangiz ham hammasini telefoningizda ko'rasiz"}</div></div>
         {linked && <div className="tg-who">{chats!.map((c) => (
           <span className="tw" key={c.chat_id}><span className="cu-av">{initials(c.name || 'T')}</span><span><b>{c.name || 'Telegram'}</b><small className="num">{dateOf(c.created_at)} dan</small></span>
-            <button className="qb" style={{ border: 0 }} aria-label={`${c.name || 'Telegram'}: uzish`} disabled={busy} onClick={() => confirm(`${c.name || 'Bu odam'}ga xabar bormaydigan qilinsinmi?`) && act(async () => { await api.tgRemove(shop.id, c.chat_id); await load() }, 'Uzildi')}><Icon name="x" size={14} /></button></span>
+            <button className="qb" style={{ border: 0 }} aria-label={`${c.name || 'Telegram'}: uzish`} disabled={busy} onClick={async () => await ask({ title: `${c.name || 'Bu odam'} uzilsinmi?`, text: 'Unga endi xabar bormaydi.', ok: 'Uzish', danger: true }) && act(async () => { await api.tgRemove(shop.id, c.chat_id); await load() }, 'Uzildi')}><Icon name="x" size={14} /></button></span>
         ))}</div>}
         {!bot ? <div className="banner" style={{ width: '100%' }}><Icon name="clock" />Telegram bot hali yoqilmagan. Admin botni ulagach, shu yerda ulash tugmasi chiqadi.</div>
           : code ? <>
@@ -91,6 +93,8 @@ export function TelegramSec() {
               <span className="tp-t">{time}</span>
             </div>
           </div>
+          <div className="tp-keys"><span>📊 Bugungi savdo</span><span>📦 Kam qolganlar</span><span>📒 Qarzdorlar</span></div>
+          <p className="tp-hint">Botdagi shu tugmalarni bossangiz, javob darhol keladi</p>
         </div>
       </div>
     </>

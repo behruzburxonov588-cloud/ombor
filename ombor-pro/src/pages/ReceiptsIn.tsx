@@ -5,7 +5,9 @@ import { money, parseMoney, parseNum, qty } from '../lib/format'
 import { useShop } from '../session'
 import { Empty } from '../components/Empty'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { ProductsHeader } from '../components/ProductsTabs'
+import { useFresh } from '../lib/fresh'
 import { useToast } from '../components/Toast'
 
 const when = (iso: string) => {
@@ -22,9 +24,10 @@ export function ReceiptsIn() {
   const [open, setOpen] = useState<ReceiptDoc | null>(null)
   const load = () => api.receiptsList(shop.id).then((l) => { setList(l); setOpen((o) => (o ? l.find((x) => x.id === o.id) ?? null : null)) }).catch((e) => toast(errText(e), 'err'))
   useEffect(() => { load() }, [shop.id])
+  useFresh(() => { api.receiptsList(shop.id).then((l) => { setList(l); setOpen((o) => (o ? l.find((x) => x.id === o.id) ?? null : null)) }).catch(() => {}) })
 
   async function cancel(r: ReceiptDoc) {
-    if (!confirm(`Bu kirim bekor qilinsinmi? Tovarlar qoldiqdan ayiriladi${r.supplier_name ? ', yetkazib beruvchi qarzi kamayadi' : ''}.`)) return
+    if (!await ask({ title: 'Kirim bekor qilinsinmi?', text: `Tovarlar qoldiqdan ayiriladi${r.supplier_name ? ', yetkazib beruvchiga qarzingiz kamayadi' : ''}. Yozuv ro'yxatda "Bekor qilingan" bo'lib qoladi.`, ok: 'Bekor qilish', danger: true })) return
     try { await api.receiptCancel(r.id); toast('Kirim bekor qilindi'); load() } catch (e) { toast(errText(e), 'err') }
   }
 

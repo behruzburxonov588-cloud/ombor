@@ -7,6 +7,7 @@ import { money, parseMoney, parseNum, qty, UNITS } from '../lib/format'
 import { useShop } from '../session'
 import { useScale } from '../lib/scale'
 import { Icon } from '../components/Icon'
+import { ask } from '../components/Ask'
 import { Thumb } from '../components/Thumb'
 import { ProductsHeader } from '../components/ProductsTabs'
 import { PhotoPicker } from '../components/PhotoPicker'
@@ -16,10 +17,11 @@ import { Picker, Chips } from '../components/Picker'
 import { USD_TYPES, usdSell, usdBuy, sellSom, buySom, fmtUsd, parseUsd } from '../lib/usd'
 import { UsdRate } from '../components/UsdRate'
 import { MoneyInput, type Cur } from '../components/MoneyInput'
-import { useKind, fieldOn, catInfo, describe, expiryText } from '../lib/kind'
+import { useKind, fieldOn, catInfo, describe, expiryText, guessCat, sizeRank } from '../lib/kind'
+import { VolBlock } from '../components/VolBlock'
 
 const empty = { name: '', var: '', q: '1', unit: 'dona', buy: '', sell: '', photo: null as string | null, pid: null as string | null, sz: {} as Record<string, string>, szSet: '', szx: [] as string[],
-  cat: '', attrs: {} as Record<string, string>, exp: '', szp: {} as Record<string, { buy: string; sell: string }>, perPrice: false, cur: 'UZS' as 'UZS' | 'USD' }
+  cat: '', attrs: {} as Record<string, string>, exp: '', szp: {} as Record<string, { buy: string; sell: string }>, perPrice: false, cur: 'UZS' as 'UZS' | 'USD', vols: false, catBy: false }
 
 export function Receive() {
   const { shop } = useShop()
@@ -43,11 +45,11 @@ export function Receive() {
   const [rows, setRows] = useState<(ReceiveRow & { photo_url: string | null })[]>(draft?.rows ?? [])
   useEffect(() => {
     const dirty = rows.length || d.name || newSup || sup || paid
-    if (dirty) localStorage.setItem(draftKey, JSON.stringify({ sup, newSup, paid, d, rows }))
-    else localStorage.removeItem(draftKey)
+    // Joy yetmasa (katta rasmlar) qoralama eslab qolinmaydi, lekin yozish davom etadi
+    try { if (dirty) localStorage.setItem(draftKey, JSON.stringify({ sup, newSup, paid, d, rows })); else localStorage.removeItem(draftKey) } catch { /* */ }
   }, [draftKey, sup, newSup, paid, d, rows])
-  function clearDraft() {
-    if (!confirm("Yozilgan qatorlar o'chirilsinmi?")) return
+  async function clearDraft() {
+    if (!await ask({ title: "Yozilgan qatorlar o'chirilsinmi?", text: `${rows.length} ta qator ro'yxatdan olinadi. Ombor o'zgarmaydi.`, ok: 'Tozalash', danger: true })) return
     setRows([]); setD(blank); setSup(''); setNewSup(''); setPaid('')
   }
   const [busy, setBusy] = useState(false)
@@ -69,7 +71,11 @@ export function Receive() {
     if (m) setD({ ...d, name: m.name, unit: m.unit, photo: m.photo_url, pid: m.id, var: m.color ?? '',
       ...(usdSell(m) ? { cur: 'USD' as const, buy: usdBuy(m) ? String(usdBuy(m)) : '', sell: String(usdSell(m)) } : { cur: 'UZS' as const, buy: money(m.buy_price), sell: money(m.sell_price) }),
       cat: m.category && kind.cats.some((c) => c.id === m.category) ? m.category : d.cat, attrs: { ...(m.attrs ?? {}) } })
-    else setD({ ...d, name: v, pid: null })
+    else {
+      // Kategoriya qo'lda tanlanmagan bo'lsa, nomidan topiladi: "kola" ichimliklarga tushadi
+      const c = d.catBy ? null : guessCat(kind, v)
+      if (c && c !== d.cat) { const ci = catInfo(kind, c); setD({ ...d, name: v, pid: null, cat: c, unit: ci.unit, szSet: ci.cat?.szSet ?? d.szSet }) } else setD({ ...d, name: v, pid: null })
+    }
   }
 
   function add(e?: React.FormEvent) {
@@ -89,35 +95,50 @@ export function Receive() {
     const base = { name: d.name.trim(), unit: d.unit, buy: c0.buy, sell: c0.sell, color, photo_url: d.photo,
       category: d.cat || null, attrs: { ...attrs, ...c0.usdA }, expires_on: kind.expiry && d.exp ? d.exp : null }
     const picked = sizeList.filter((z) => parseNum(d.sz[z] ?? '') > 0)
+    if (volOn) {
+      const no = sizeList.find((z) => !(parseNum(d.sz[z]) > 0)); if (no) return toast(`${no}: nechta kelganini yozing`, 'err')
+      const dear = sizeList.find((z) => !num(d.szp[z]?.sell ?? '')); if (dear) return toast(`${dear}: sotuv narxini yozing`, 'err')
+      base.unit = 'dona'
+    }
     if (sizeMode && picked.length) {
       // Har bir variant (o'lcham/xotira/hajm) alohida qoldiq va o'z narxi bilan saqlanadi
-      if (d.perPrice && picked.some((z) => !num(d.szp[z]?.sell ?? '') && !num(d.sell))) return toast(`Har bir ${kind.variant.toLowerCase()} uchun sotuv narxini yozing`, 'err')
+      if (d.perPrice && !volOn && picked.some((z) => !num(d.szp[z]?.sell ?? '') && !num(d.sell))) return toast(`Har bir ${kind.variant.toLowerCase()} uchun sotuv narxini yozing`, 'err')
       const lo = base.name.toLowerCase()
       const add = picked.map((z) => {
         const ex = products.find((p) => p.name.toLowerCase() === lo && (p.size ?? '') === z && (p.color ?? '') === (color ?? ''))
-        const pr = d.perPrice ? d.szp[z] : undefined
-        const c = conv(pr?.buy || d.buy, pr?.sell || d.sell)
+        const pr = d.perPrice || volOn ? d.szp[z] : undefined
+        const c = volOn ? conv(pr?.buy ?? '', pr?.sell ?? '') : conv(pr?.buy || d.buy, pr?.sell || d.sell)
         return { ...base, product_id: ex?.id ?? null, size: z, qty: parseNum(d.sz[z]), buy: c.buy, sell: c.sell, attrs: { ...attrs, ...c.usdA } }
       })
       setRows([...add, ...rows])
     } else {
       if (!num(d.sell)) return toast('Sotuv narxini kiriting', 'err')
-      setRows([{ ...base, product_id: d.pid, qty: parseNum(d.q) || 1, size: undefined }, ...rows])
+      const q = d.q.trim() ? parseNum(d.q) : 1
+      if (!(q > 0)) return toast("Soni 0 dan katta bo'lsin", 'err')
+      if (d.unit === 'dona' && q % 1) return toast("Donalab sotiladigan tovar soni butun bo'lsin", 'err')
+      setRows([{ ...base, product_id: d.pid, qty: q, size: undefined }, ...rows])
     }
-    setD({ ...blank, cat: d.cat, unit: d.unit, szSet: d.szSet, szx: d.szx, perPrice: d.perPrice, cur: d.cur })
+    setD({ ...blank, cat: d.cat, catBy: d.catBy, vols: d.vols, unit: d.unit, szSet: d.szSet, szx: d.szx, perPrice: d.perPrice, cur: d.cur })
     if (isDesktop()) nameRef.current?.focus()
   }
 
   useScanner((c) => { beep(); setName(c); nameRef.current?.focus() })
 
-  const total = rows.reduce((a, r) => a + r.qty * r.buy, 0)
+  const total = Math.round(rows.reduce((a, r) => a + r.qty * r.buy, 0)), over = (!!sup || !!newSup.trim()) && parseMoney(paid) > total
 
   async function saveAll(tags = false) {
-    if (!rows.length) return
+    if (!rows.length || busy) return
+    if (over) return toast("To'langan pul kirim summasidan ko'p", 'err')
     setBusy(true)
     try {
       let supplierId: string | null = sup || null
-      if (newSup.trim()) supplierId = (await api.saveContact(shop.id, { kind: 'supplier', name: newSup.trim(), phone: null })).id
+      if (newSup.trim()) {
+        // Kirim saqlanmay qolsa, qayta bosilganda yetkazib beruvchi ikkinchi marta yaratilmaydi
+        const nm = newSup.trim(), old = suppliers.find((x) => x.name.trim().toLowerCase() === nm.toLowerCase())
+        const c = old ?? await api.saveContact(shop.id, { kind: 'supplier', name: nm, phone: null })
+        if (!old) setSuppliers([...suppliers, c])
+        supplierId = c.id; setSup(c.id); setNewSup('')
+      }
       await api.receive(shop.id, rows, supplierId, supplierId ? parseMoney(paid) : 0)
       toast(`${rows.length} ta qator saqlandi`)
       localStorage.removeItem(draftKey)
@@ -142,34 +163,34 @@ export function Receive() {
     setD({ ...d, cur: c, buy: cv(d.buy), sell: cv(d.sell), szp: Object.fromEntries(Object.entries(d.szp).map(([k, v]) => [k, { buy: cv(v.buy), sell: cv(v.sell) }])) })
   }
   const info = catInfo(kind, d.cat)
-  const sizeMode = info.variants
+  // Idishdagi tovar (1,5 l, 500 g): hajmlar alohida blokda, kiyimdagidek katta jadval emas
+  const vols = !!kind.pack && (info.variants || d.vols), volOn = vols && Object.keys(d.sz).length > 0, sizeMode = kind.pack ? volOn : info.variants
   const pf = num(d.buy) > 0 && num(d.sell) > 0 && !(sizeMode && d.perPrice) ? num(d.sell) - num(d.buy) : null
-  function pickCat(id: string) { const ci = catInfo(kind, id); setD({ ...d, cat: id, unit: ci.unit, sz: {}, szp: {}, attrs: {}, szSet: ci.cat?.szSet ?? kind.sizes[0]?.id ?? '' }) }
+  function pickCat(id: string) { const ci = catInfo(kind, id); setD({ ...d, cat: id, catBy: true, unit: ci.unit, sz: {}, szp: {}, attrs: {}, szSet: ci.cat?.szSet ?? kind.sizes[0]?.id ?? '' }) }
   const curSet = kind.sizes.find((x) => x.id === d.szSet) ?? kind.sizes[0]
-  const sizeList = sizeMode ? [...(curSet?.list ?? []), ...d.szx.filter((z) => !curSet?.list.includes(z))] : []
+  const sizeList = kind.pack ? Object.keys(d.sz).sort((a, b) => sizeRank([], a) - sizeRank([], b)) : sizeMode ? [...(curSet?.list ?? []), ...d.szx.filter((z) => !curSet?.list.includes(z))] : []
   const szSum = sizeList.reduce((a, z) => a + (parseNum(d.sz[z] ?? '') || 0), 0)
   const units = kind.units.includes(d.unit) ? kind.units : [...kind.units, d.unit]
   return (
     <>
-      <ProductsHeader sub="Kelgan yukni qatorma-qator yozing. Hammasi bitta tugma bilan saqlanadi." />
-      <section className="card pad recv-sup">
-        <div className="recv-step">1</div>
-        <label className="lb" style={{ flex: '1.4 1 220px' }}><span>Kimdan keldi? <span className="muted" style={{ fontWeight: 500 }}>(shart emas)</span></span>
+      <ProductsHeader sub="Tovarni yozing, Qo'shish bosing, oxirida Omborga saqlang." />
+      <details className="card recv-who" open={!!(sup || newSup) || undefined}><summary><Icon name="users" size={20} /><span><b>Kimdan keldi?</b><small>{suppliers.find((x) => x.id === sup)?.name || newSup || "Shart emas. Qarzga olgan bo'lsangiz yozing"}</small></span><Icon name="chev" size={18} /></summary><div className="recv-sup">
+        <label className="lb" style={{ flex: '1.4 1 220px' }}>Yetkazib beruvchi
           <Picker value={sup} onChange={(v) => { setSup(v); setNewSup('') }} title="Kimdan keldi?" placeholder="Yetkazib beruvchi tanlanmagan" empty="Hali yetkazib beruvchi yo'q. Yonidagi maydonga nomini yozing"
             options={[{ value: '', label: 'Tanlanmagan', tone: 'muted' }, ...suppliers.map((x) => ({ value: x.id, label: x.name, hint: x.balance > 0 ? `qarzimiz ${money(x.balance)}` : undefined, tone: x.balance > 0 ? 'red' as const : undefined }))]} />
         </label>
         <label className="lb" style={{ flex: '1 1 200px' }}>yoki yangi yetkazib beruvchi<input className="fld" value={newSup} onChange={(e) => { setNewSup(e.target.value); setSup('') }} placeholder="Nomini yozing" /></label>
         {(sup || newSup) && <label className="lb" style={{ flex: '1 1 160px' }}>Hozir to'landi<input className="fld num" inputMode="numeric" value={paid} onChange={(e) => setPaid(e.target.value)} placeholder="0" /></label>}
-      </section>
+      </div></details>
 
       <form className="card pad recv-form" onSubmit={add}>
-        <div className="recv-head"><div className="recv-step">2</div><b>Tovarni yozing<span className="hide-sm"> va <kbd>Enter</kbd> bosing</span></b><span className="muted">Faqat nomi va sotuv narxi majburiy</span></div>
+        <div className="recv-head"><b>Tovarni yozing<span className="hide-sm"> va <kbd>Enter</kbd> bosing</span></b><span className="muted">Faqat nomi va sotuv narxi majburiy</span></div>
         {kind.cats.length > 0 && (
           <div className="cat-row" role="tablist" aria-label="Turkum">
             {kind.cats.map((c) => <button type="button" key={c.id} role="tab" aria-selected={d.cat === c.id} className={'chip' + (d.cat === c.id ? ' on' : '')} onClick={() => pickCat(c.id)}>{c.label}</button>)}
           </div>
         )}
-        <div className="recv-grid">
+        <div className={'recv-grid' + (volOn ? ' vols' : '')}>
           <div className="rg-pn">
           <PhotoPicker url={d.photo} name={d.name} onChange={(u) => setD({ ...d, photo: u })} size={48} compact />
           <label className="lb rg-name">Nomi yoki shtrix-kod
@@ -198,7 +219,13 @@ export function Receive() {
         {d.cur === 'USD' && (rate > 0
           ? <div className="usd-hint num"><span className="usd-dot">$</span>Narx dollarda. Kurs: 1 $ = <b>{money(rate)}</b> so'm. Kurs o'zgarsa, so'mdagi narx o'zi yangilanadi.</div>
           : <UsdRate compact />)}
-        {sizeMode && (
+        {vols && <VolBlock sets={kind.sizes} set={d.szSet} onSet={(id) => setD({ ...d, szSet: id })} v={{ q: d.sz, pr: d.szp }} onChange={(v) => setD({ ...d, sz: v.q, szp: v.pr })} cur={d.cur} rate={rate}
+          was={(z) => { const e = products.find((p) => p.name.toLowerCase() === d.name.trim().toLowerCase() && p.size === z); return e ? d.cur === 'USD' ? { buy: String(usdBuy(e) || ''), sell: String(usdSell(e) || '') } : { buy: money(e.buy_price), sell: money(e.sell_price) } : null }}
+          gain={(b, s) => { const x = num(b), y = num(s); return x > 0 && y > 0 ? (y < x ? '−' : '+') + (d.cur === 'USD' ? fmtUsd(+Math.abs(y - x).toFixed(2)) : money(Math.abs(y - x))) : '' }} />}
+        {kind.pack && !vols && <button type="button" className="vol-o" onClick={() => setD({ ...d, vols: true, szSet: d.unit === 'kg' ? 'vazn' : 'hajm' })}><Icon name="plus" size={16} />Idishda keldimi? Hajmini tanlang: 0,5 l, 1 l, 1 kg</button>}
+        {!volOn && d.unit === 'litr' && <p className="vol-n">"Litr" birligi quyib sotiladigan narsa uchun. Kola kabi idishda kelsa, yuqorida hajmini bosing: har hajmning o'z narxi va qoldig'i bo'ladi.</p>}
+        {volOn && <button className="btn vol-add hide-sm"><Icon name="plus" size={18} />Ro'yxatga qo'shish</button>}
+        {sizeMode && !kind.pack && (
           <div className="sz-block">
             <div className="sz-top">
               <b>{kind.variant} va soni</b><span className="muted">Kelganlariga sonini yozing. Har biri alohida qoldiq bo'ladi.</span>
@@ -275,10 +302,10 @@ export function Receive() {
         )}
         <div className="recv-foot">
           <div><b className="num">{rows.length}</b> ta qator. Kirim summasi: <b className="num" style={{ fontSize: 18 }}>{money(total)} so'm</b>
-            {(sup || newSup) && <span className="muted num"> · qarzga yoziladi: {money(Math.max(0, total - parseMoney(paid)))}</span>}</div>
+            {(sup || newSup) && <span className="muted num"> · {over ? <b className="bad">to'langan pul jamidan ko'p</b> : <>qarzga yoziladi: {money(total - parseMoney(paid))}</>}</span>}</div>
           <span className="recv-btns">
           {rows.length > 0 && <button className="btn sec" onClick={clearDraft}>Tozalash</button>}
-          <button className="btn sec big" disabled={!rows.length || busy} onClick={() => saveAll(true)}><Icon name="printer" />Saqlab, etiketka chiqarish</button>
+          <button className="btn sec big" disabled={!rows.length || busy} onClick={() => saveAll(true)}><Icon name="printer" /><span>Saqlab, etiketka chiqarish</span></button>
           <button className="btn ok big" disabled={!rows.length || busy} onClick={() => saveAll()}>{busy ? 'Saqlanmoqda…' : <><Icon name="check" />Omborga saqlash</>}</button>
           </span>
         </div>

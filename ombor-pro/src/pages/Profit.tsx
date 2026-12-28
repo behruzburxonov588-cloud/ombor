@@ -8,6 +8,7 @@ import { Thumb } from '../components/Thumb'
 import { usePhotos } from '../lib/photos'
 import { Icon } from '../components/Icon'
 import { v2On } from '../lib/plan'
+import { useFresh } from '../lib/fresh'
 import { ProfitTabs } from '../v2/Staff'
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'prev'
@@ -25,24 +26,26 @@ function range(p: Period): [Date, Date] {
 }
 
 export function Profit() {
-  const { shop, role } = useShop()
+  const { shop } = useShop()
   const photo = usePhotos(shop.id)
   const [period, setPeriod] = useState<Period>('today')
   const [rep, setRep] = useState<ProfitReport | null>(null)
   const [err, setErr] = useState('')
   const [from, to] = useMemo(() => range(period), [period])
 
-  const load = () => {
-    setErr('')
-    api.profitReport(shop.id, from, to).then(setRep).catch((e) => setErr(errText(e)))
-  }
-  useEffect(load, [shop.id, from, to])
+  useEffect(() => {
+    let off = false; setErr('')
+    api.profitReport(shop.id, from, to).then((r) => { if (!off) setRep(r) }).catch((e) => { if (!off) setErr(errText(e)) })
+    return () => { off = true }
+  }, [shop.id, from, to])
 
-  if (role !== 'owner') return <div className="banner err"><Icon name="alert" />Foyda bo'limini faqat do'kon egasi ko'radi.</div>
+  useFresh(() => { api.profitReport(shop.id, from, to).then(setRep).catch(() => {}) })
+  const blind = (rep?.items ?? []).filter((i) => i.revenue > 0 && i.cost <= 0)
 
   // Xarajat foydadan emas, savdodan ayiriladi: kassada qolgan pul = savdo − xarajat
   const profit = rep?.profit ?? 0
-  const left = (rep?.revenue ?? 0) - (rep?.expenses ?? 0)
+  // Qarzga berilgani hali qo'lga tegmagan, shuning uchun alohida ayiriladi
+  const debt = rep?.debt ?? 0, left = (rep?.revenue ?? 0) - debt - (rep?.expenses ?? 0), net = rep?.net ?? 0
   const pl = PERIODS.find((x) => x[0] === period)?.[1].toLowerCase()
 
   return (
@@ -55,14 +58,17 @@ export function Profit() {
       </div>
       {err && <div className="banner err">{err}</div>}
 
+      {blind.length > 0 && <div className="banner"><Icon name="alert" /><span>{blind.length} ta tovarning kelish narxi yozilmagan ({blind.slice(0, 3).map((i) => i.name).join(', ')}{blind.length > 3 ? ' va boshqalar' : ''}). Foyda haqiqiydan katta chiqyapti.</span></div>}
+
       <div className="pf-grid">
         <section className={'hero-card cash' + (left < 0 ? ' neg' : '')}>
           <div className="hc-top"><div>
             <small>Savdodan qolgan pul · {pl}</small>
             <b className="num" key={left}>{left < 0 ? '−' : ''}{money(Math.abs(left))} <em>so'm</em></b>
           </div></div>
-          <div className="formula num">
+          <div className={'formula num' + (debt > 0 ? ' f4' : '')}>
             <span><small>Savdo</small><b>{money(rep?.revenue ?? 0)}</b><em>{rep?.count ?? 0} ta chek</em></span>
+            {debt > 0 && <><i>−</i><span><small>Qarzga</small><b>{money(debt)}</b><em>hali olinmagan</em></span></>}
             <i>−</i>
             <span><small>Xarajatlar</small><b>{money(rep?.expenses ?? 0)}</b><em>ijara, ish haqi…</em></span>
             <i>=</i>
@@ -76,7 +82,7 @@ export function Profit() {
               <small>Tovardan foyda · {pl}</small>
               <b className="num" key={profit}>{profit < 0 ? '−' : profit > 0 ? '+' : ''}{money(Math.abs(profit))} <em>so'm</em></b>
             </div>
-            {rep && rep.revenue > 0 && <span className="hc-pct num">{Math.round((profit / rep.revenue) * 100)}% <small>ustama</small></span>}
+            {rep && rep.revenue > 0 && <span className="hc-pct num">{Math.round((profit / rep.revenue) * 100)}% <small>savdodan</small></span>}
           </div>
           {rep && rep.revenue > 0 ? <>
             <div className="split" aria-label="Savdo pulining taqsimoti">
@@ -86,6 +92,7 @@ export function Profit() {
               <span><i className="c" />Tovar kelish narxi {money(rep.cost)}</span>
               <span><i className="p" />Foyda {money(Math.max(0, profit))}</span>
             </div>
+            {(rep.expenses > 0 || rep.loss > 0) && <div className={'pf-net num' + (net < 0 ? ' neg' : '')}><span><b>{blind.length ? "Foyda (to'liq emas)" : 'Sof foyda'}</b><small>foydadan xarajat {money(rep.expenses)}{rep.loss > 0 ? ` va chiqim ${money(rep.loss)}` : ''} ayirildi</small></span><b>{net < 0 ? '−' : ''}{money(Math.abs(net))} so'm</b></div>}
           </> : <div className="hc-empty">Bu davrda hali sotuv yo'q. Sotganingiz sari foyda shu yerda o'sib boradi.</div>}
         </section>
       </div>
