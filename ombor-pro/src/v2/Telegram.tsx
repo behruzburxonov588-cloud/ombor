@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon'
 import { ask } from '../components/Ask'
 import { Picker } from '../components/Picker'
 import { useToast } from '../components/Toast'
+import { Qr } from '../online/bits'
 import { api, errText } from '../lib/api'
 import { dateOf, initials, money, qty } from '../lib/format'
 import type { Product, TgCfg, TgChat, TodayStats } from '../lib/types'
@@ -35,7 +36,23 @@ export function TelegramSec() {
     void load(); api.payInfo().then((i) => setBot(i.bot ?? '')).catch(() => {})
     api.todayStats(shop.id).then(setSt).catch(() => {}); api.products(shop.id).then((p) => setLow(p.filter((x) => x.min_stock > 0 && x.stock <= x.min_stock).slice(0, 3))).catch(() => {})
   }, [shop.id, load])
-  // Kod yuborilishini kutamiz: ulanganda ro'yxat o'zi yangilanadi
+  // Bitta tugma: bir martalik havola yaratiladi va bot shu havola bilan ochiladi. Do'konni bot havoladan taniydi, odam hech narsa yozmaydi.
+  // Oyna bosilgan zahoti ochiladi: keyinroq ochilsa, brauzer uni to'sib qo'yadi
+  const link = `https://t.me/${encodeURIComponent(bot)}?start=${code}`
+  async function join() {
+    const w = window.open('', '_blank'); if (w) w.opener = null
+    setBusy(true)
+    try {
+      const c = await api.tgNewCode(shop.id), url = `https://t.me/${encodeURIComponent(bot)}?start=${c}`
+      setCode(c); if (w) w.location.href = url; else location.href = url
+    } catch (e) { w?.close(); toast(errText(e), 'err') } finally { setBusy(false) }
+  }
+  async function share() {
+    const text = `${shop.name}: hisobotlarni Telegram'da ko'rish. Havolani ochib, Start tugmasini bosing`
+    if (navigator.share) { try { await navigator.share({ text, url: link }) } catch { /* bekor qilindi */ } return }
+    navigator.clipboard.writeText(link).then(() => toast('Havola nusxalandi'), () => toast("Nusxa olib bo'lmadi", 'err'))
+  }
+  // Bot ochilishini kutamiz: ulanganda ro'yxat o'zi yangilanadi
   useEffect(() => {
     if (!code) return
     const n = chats?.length ?? 0
@@ -58,15 +75,17 @@ export function TelegramSec() {
             <button className="qb" style={{ border: 0 }} aria-label={`${c.name || 'Telegram'}: uzish`} disabled={busy} onClick={async () => await ask({ title: `${c.name || 'Bu odam'} uzilsinmi?`, text: 'Unga endi xabar bormaydi.', ok: 'Uzish', danger: true }) && act(async () => { await api.tgRemove(shop.id, c.chat_id); await load() }, 'Uzildi')}><Icon name="x" size={14} /></button></span>
         ))}</div>}
         {!bot ? <div className="banner" style={{ width: '100%' }}><Icon name="clock" />Telegram bot hali yoqilmagan. Admin botni ulagach, shu yerda ulash tugmasi chiqadi.</div>
-          : code ? <>
-            <ol className="tg-steps">
-              <li><b>Botni oching</b><span>Pastdagi tugmani bosing yoki Telegram'da @{bot} ni toping</span></li>
-              <li><b>Start tugmasini bosing</b><span>Ulanish o'zi bo'ladi</span></li>
-              <li><b>Ulanmasa, shu kodni yuboring</b><span className="tg-code num">{code}</span></li>
-            </ol>
-            <a className="btn wide" href={`https://t.me/${encodeURIComponent(bot)}?start=${code}`} target="_blank" rel="noreferrer"><Icon name="send" size={18} />Telegram'da ochish</a>
-            <small className="muted">Kod 30 daqiqa ishlaydi. Uni begonaga bermang: kod bilan ulangan odam hisobotlaringizni ko'radi.</small>
-          </> : <button className={'btn' + (linked ? ' soft' : ' wide')} disabled={busy} onClick={() => act(async () => setCode(await api.tgNewCode(shop.id)))}><Icon name="plus" size={18} />{linked ? "Yana odam qo'shish" : 'Telegramni ulash'}</button>}
+          : code ? <div className={'tg-join' + (linked ? ' oth' : '')} role="status">
+            <div className="tg-qr"><Qr url={link} label="Botni ochadigan QR kod" /><small>{linked ? 'U telefon kamerasini shu yerga tutsin' : 'Telegram telefoningizda bo\'lsa, kamerani shu yerga tuting'}</small></div>
+            <div className="tg-go">
+              <b>{linked ? "Yangi odam botni ochib, Start ni bosadi" : 'Telegram ochildi. U yerda Start tugmasini bosing'}</b>
+              <span className="tg-wait"><i />Kutilyapti, ulangach shu yerda o'zi ko'rinadi</span>
+              {linked ? <button className="btn" onClick={() => void share()}><Icon name="send" size={18} />Havolani yuborish</button>
+                : <a className="btn sec" href={link} target="_blank" rel="noreferrer"><Icon name="send" size={18} />Telegramni qayta ochish</a>}
+              <small className="muted">{linked ? "Havola bitta odam uchun, 30 daqiqa ishlaydi. Faqat ishongan odamingizga bering: u hisobotlaringizni ko'radi." : 'Havola 30 daqiqa ishlaydi.'}</small>
+              <button className="btn soft" onClick={() => setCode('')}>Bekor qilish</button>
+            </div>
+          </div> : <button className={'btn' + (linked ? ' soft' : ' wide')} disabled={busy} onClick={() => linked ? void act(async () => setCode(await api.tgNewCode(shop.id))) : void join()}><Icon name={linked ? 'plus' : 'send'} size={18} />{linked ? "Yana odam qo'shish" : 'Telegramni ulash'}</button>}
       </section>
 
       <div className="tg-grid">

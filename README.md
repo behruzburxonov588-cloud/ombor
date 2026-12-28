@@ -17,8 +17,8 @@ Do'konlar uchun savdo, ombor, tarozi va qarzlar daftari. Uch versiya: Asosiy, Bi
    insert into admins(user_id) select id from auth.users where email = '998XXXXXXXXX@ombor.pro';
    ```
 4. Supabase URL va anon kalit `ombor-pro/.env.production` faylida. Yangi loyiha ochilganda almashtiring.
-5. Funksiyalarni joylang: `ai-chat`, `usd-rate`, `telegram`, onlayn do'kon uchun `send-sms` (sozlash: `ONLAYN_DOKON.md`). Telegram uchun sirlar: `TG_BOT_TOKEN`, `TG_WEBHOOK_SECRET`, `CRON_SECRET`.
-6. Telegram hisobot jadvali: `ombor-pro/supabase/telegram-jadval.sql` dagi `LOYIHA` va `SIR` ni almashtirib, **Run**.
+5. Funksiyalarni joylang: `ai-chat`, `usd-rate`, `telegram`, onlayn do'kon uchun `send-sms` (sozlash: `ONLAYN_DOKON.md`). Telegram uchun bitta sir: `TG_BOT_TOKEN` (BotFather bergan kalit), qolganini funksiya o'zi hosil qiladi va botni o'zi ulaydi.
+6. Telegram hisobot jadvali: `ombor-pro/supabase/telegram-jadval.sql` dagi `LOYIHA` ni almashtirib, **Run**.
 7. Narx, karta raqami va bot nomi saytning o'zida kiritiladi: `/admin` › **Narx va karta**.
 
 ## Kompyuterda ishga tushirish
