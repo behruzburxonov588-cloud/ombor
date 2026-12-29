@@ -8,8 +8,8 @@ import { CONF, due, km, over } from './shared'
 
 type LProd = Product & { shop_id: string; archived?: boolean }
 type LCust = WebMe & { shop_id: string; contact_id: string | null; note: string | null; created_at: string; last_seen: string }
-type LMsg = Omit<ChatMsg, 'order' | 'product'> & { shop_id: string; user_id: string; order_id: string | null; product_id: string | null }
-type LChat = { shop_id: string; user_id: string; c_seen: number; s_seen: number }
+type LMsg = Omit<ChatMsg, 'order' | 'product'> & { shop_id: string; user_id: string; order_id: string | null; product_id: string | null; c_hide?: boolean; s_hide?: boolean; cut_at?: string }
+type LChat = { shop_id: string; user_id: string; c_seen: number; s_seen: number; c_from?: number; s_from?: number }
 export interface WebDb {
   chats?: LChat[]; msgs?: LMsg[]; stores: OwnStore[]; items: (WebItem & { shop_id: string })[]; customers: LCust[]; orders: WebOrder[]
   visits: { shop_id: string; day: string; visitor: string; views: number }[]; log: { id: string; shop_id: string | null; shop: string | null; what: string; note: string | null; at: string; who: string }[]
@@ -71,13 +71,15 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
   const chatsOf = () => (W().chats ??= []), msgsOf = () => (W().msgs ??= [])
   const talk = (s: string, u: string) => (W().msgs ?? []).filter((m) => m.shop_id === s && m.user_id === u), roomOf = (s: string, u: string) => W().chats?.find((x) => x.shop_id === s && x.user_id === u)
   const show = (m: LMsg, staff: boolean): ChatMsg => {
-    const { shop_id, user_id: _u, order_id, product_id, who, ...x } = m, o = W().orders.find((y) => y.id === order_id), p = c.db().products.find((y) => y.id === product_id && y.shop_id === shop_id), w = W().items.find((y) => y.product_id === product_id)
+    const { shop_id, user_id: _u, order_id, product_id, who, c_hide: _c, s_hide: _s, cut_at: _t, ...x } = m, o = W().orders.find((y) => y.id === order_id), p = c.db().products.find((y) => y.id === product_id && y.shop_id === shop_id), w = W().items.find((y) => y.product_id === product_id)
     return structuredClone({ ...x, order: o ? { id: o.id, number: o.number, total: o.total, sum: o.dep_status !== 'none' ? o.dep : o.total, status: o.status } : null, product: p && w ? { id: p.id, name: title(p), photo: p.photo_url, unit: p.unit, price: price(p, w) } : null, ...(staff ? { who } : {}) })
   }
+  /** Shu tomonda o'chirilmagan xabarlar */
+  const alive = (s: string, u: string, staff: boolean) => { const f = roomOf(s, u)?.[staff ? 's_from' : 'c_from'] ?? 0; return talk(s, u).filter((m) => m.n > f && !(staff ? m.s_hide : m.c_hide)) }
   const page = (s: string, u: string, staff: boolean, after?: number, before?: number): ChatPage => {
-    const all = talk(s, u), l = all.filter((m) => m.n > (after ?? 0) && m.n < (before ?? Infinity)).slice(after == null ? -40 : -300), r = roomOf(s, u), k = staff ? 's_seen' : 'c_seen', top = l.at(-1)?.n ?? 0
+    const all = talk(s, u), l = alive(s, u, staff).filter((m) => m.n > (after ?? 0) && m.n < (before ?? Infinity)).slice(after == null ? -40 : -300), r = roomOf(s, u), k = staff ? 's_seen' : 'c_seen', top = l.at(-1)?.n ?? 0
     if (r && r[k] < top) c.tx(() => { roomOf(s, u)![k] = top })
-    return { msgs: l.map((m) => show(m, staff)), seen: r?.[staff ? 'c_seen' : 's_seen'] ?? 0, checks: Object.fromEntries(all.filter((m) => m.check).slice(-40).map((m) => [m.id, m.check!])) }
+    return { msgs: l.map((m) => show(m, staff)), seen: r?.[staff ? 'c_seen' : 's_seen'] ?? 0, checks: Object.fromEntries(all.filter((m) => m.check).slice(-40).map((m) => [m.id, m.check!])), from: r?.[staff ? 's_from' : 'c_from'] ?? 0, cut: Object.fromEntries(all.filter((m) => m.cut_at && (m.gone || (staff ? m.s_hide : m.c_hide))).map((m) => [m.id, !(staff ? m.s_hide : m.c_hide)])) }
   }
   const post = (s: string, u: string, id: string, side: ChatMsg['side'], by: string | null, d: ChatSend): LMsg => {
     const had = msgsOf().find((m) => m.id === id); if (had) { if (had.shop_id !== s || had.user_id !== u || had.side !== side) throw new Error("Ruxsat yo'q"); return had }
@@ -92,7 +94,13 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
     msgsOf().push(m); let r = roomOf(s, u); if (!r) chatsOf().push(r = { shop_id: s, user_id: u, c_seen: 0, s_seen: 0 }); if (side === 'c') r.c_seen = n; if (side === 's') r.s_seen = n
     return m
   }
-  const newOf = (s: string, u: string) => { const r = roomOf(s, u); return talk(s, u).filter((m) => m.side === 'c' && m.n > (r?.s_seen ?? 0)).length }
+  const cut = (s: string, u: string, ids: string[], all: boolean, side: 'c' | 's') => c.tx(() => {
+    const l = msgsOf().filter((m) => m.shop_id === s && m.user_id === u && ids.includes(m.id)), r = roomOf(s, u); if (!ids.length) throw new Error('Xabarni tanlang'); if (!r) throw new Error('Suhbat topilmadi')
+    if (all && l.some((m) => m.side !== side)) throw new Error("Hammada faqat o'zingiz yozgan xabar o'chadi"); if (all && l.some((m) => m.check)) throw new Error("To'lov cheki hammada o'chirilmaydi")
+    if (side === 's' && l.some((m) => m.check === 'wait')) throw new Error("Avval to'lov chekini tekshiring, keyin o'chirasiz")
+    for (const m of l) { if (all) { Object.assign(m, { body: "Xabar o'chirildi", photo: null, order_id: null, product_id: null, gone: true }); if (m.n > r.c_seen) m.c_hide = true; if (m.n > r.s_seen) m.s_hide = true } m[side === 'c' ? 'c_hide' : 's_hide'] = true; m.cut_at = now() }
+  })
+  const newOf = (s: string, u: string) => { const r = roomOf(s, u); return alive(s, u, true).filter((m) => m.side === 'c' && m.n > (r?.s_seen ?? 0)).length }
 
   const calc = (s: OwnStore, rows: CartRow[], d: OrderForm): Quote => {
     if (!rows.length) throw new Error("Savat bo'sh")
@@ -222,13 +230,15 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
       return c.tx(() => { const x = W().orders.find((y) => y.id === id)!; x.status = 'canceled'; x.ended_by = 'mijoz'; x.reason = clean(reason, 200); release(x); event(x, 'canceled', 'Mijoz', reason); return forMe(x) })
     },
     async chat(slug, after, before) { const u = who(), s = bySlug(slug); return u && s ? page(s.shop_id, u.id, false, after, before) : { msgs: [], seen: 0, checks: {} } },
-    async chatNew(slug) { const u = who(), s = bySlug(slug); if (!u || !s) return 0; const r = roomOf(s.shop_id, u.id); return talk(s.shop_id, u.id).filter((m) => m.side !== 'c' && m.n > (r?.c_seen ?? 0)).length },
+    async chatNew(slug) { const u = who(), s = bySlug(slug); if (!u || !s) return 0; const r = roomOf(s.shop_id, u.id); return alive(s.shop_id, u.id, false).filter((m) => m.side !== 'c' && m.n > (r?.c_seen ?? 0)).length },
     async say(slug, id, d) {
       const u = who(), s = bySlug(slug); if (!u) throw new Error('Avval telefon raqamingizni yozing'); if (!s) throw new Error("Do'kon topilmadi")
       const m = W().customers.find((x) => x.shop_id === s.shop_id && x.user_id === u.id); if (!m) throw new Error("Avval ismingizni yozib, ro'yxatdan o'ting")
       if (bar(m) && !W().orders.some((o) => o.shop_id === s.shop_id && o.user_id === u.id && (!over(o.status) || ((o.pay_status === 'paid' || o.dep_status === 'paid') && o.status !== 'done')))) throw new Error(`Do'kon sizdan xabar olmayapti. Sababi: ${bar(m)}`)
       return c.tx(() => show(post(s.shop_id, u.id, id, 'c', null, d), false))
     },
+    async chatCut(slug, ids, all) { const u = who(), s = bySlug(slug); if (!u || !s) throw new Error("Ruxsat yo'q"); cut(s.shop_id, u.id, ids, all, 'c') },
+    async chatClear(slug, to) { const u = who(), s = bySlug(slug); if (u && s) c.tx(() => { const r = roomOf(s.shop_id, u.id); if (r) { r.c_from = Math.max(r.c_from ?? 0, to); r.c_seen = Math.max(r.c_seen, to) } }) },
     chatUpload: (_s, b) => c.file(b),
     async chatPhoto(p) { return p },
   }
@@ -295,7 +305,7 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
     async poll(s) {
       mustMember(s); if (!storeOf(s)) return null; sweep(s)
       const l = W().orders.filter((o) => o.shop_id === s && !over(o.status)), n = l.filter((o) => o.status === 'new'), o = n[n.length - 1]
-      const ms = (W().msgs ?? []).filter((m) => m.shop_id === s && m.side === 'c' && m.n > (roomOf(s, m.user_id)?.s_seen ?? 0)), m = ms.at(-1), u = W().customers.find((x) => x.shop_id === s && x.user_id === m?.user_id)
+      const ms = (W().msgs ?? []).filter((m) => m.shop_id === s && m.side === 'c' && !m.s_hide && m.n > Math.max(roomOf(s, m.user_id)?.s_seen ?? 0, roomOf(s, m.user_id)?.s_from ?? 0)), m = ms.at(-1), u = W().customers.find((x) => x.shop_id === s && x.user_id === m?.user_id)
       return { chat: new Set(ms.map((x) => x.user_id)).size, msg: m ? { n: m.n, user_id: m.user_id, name: u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : 'Mijoz', body: m.body?.slice(0, 140) ?? null, photo: !!m.photo, check: m.check === 'wait', at: m.at } : null, new: n.length, open: l.length, last: o ? { id: o.id, number: o.number, name: o.name, total: o.total, kind: o.kind, at: o.created_at, items: o.items.length } : null }
     },
     async orders(s, isOpen, before) { mustMember(s); sweep(s); return W().orders.filter((o) => o.shop_id === s && over(o.status) !== isOpen && (!before || o.created_at < before)).reverse().slice(0, isOpen ? 500 : 50).map(forShop) },
@@ -334,8 +344,8 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
     async chats(s) {
       mustMember(s)
       return (W().chats ?? []).filter((r) => r.shop_id === s).flatMap((r) => {
-        const l = talk(s, r.user_id), m = l.at(-1), u = W().customers.find((x) => x.shop_id === s && x.user_id === r.user_id), o = W().orders.filter((x) => x.shop_id === s && x.user_id === r.user_id).at(-1); if (!m) return []
-        return [{ user_id: r.user_id, name: u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : o?.name ?? 'Mijoz', phone: u?.phone ?? o?.phone ?? null, photo: u?.photo ?? null, blocked: !!u?.blocked, at: m.at, last: { side: m.side, body: m.body, photo: !!m.photo, check: m.check, seen: m.n <= r.c_seen }, new: newOf(s, r.user_id), wait: l.some((x) => x.check === 'wait') }]
+        const l = talk(s, r.user_id), m = alive(s, r.user_id, true).at(-1), u = W().customers.find((x) => x.shop_id === s && x.user_id === r.user_id), o = W().orders.filter((x) => x.shop_id === s && x.user_id === r.user_id).at(-1); if (!m) return []
+        return [{ user_id: r.user_id, n: l.at(-1)!.n, name: u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : o?.name ?? 'Mijoz', phone: u?.phone ?? o?.phone ?? null, photo: u?.photo ?? null, blocked: !!u?.blocked, at: m.at, last: { side: m.side, body: m.body, photo: !!m.photo, check: m.check, seen: m.n <= r.c_seen }, new: newOf(s, r.user_id), wait: l.some((x) => x.check === 'wait') }]
       }).sort((a, b) => b.at.localeCompare(a.at))
     },
     async chatOpen(s, id, after, before) {
@@ -343,6 +353,8 @@ export function createLocalWeb(c: Core): { owner: OwnerWeb; shop: ShopApi; decid
       return { ...page(s, id, true, after, before), user: { user_id: id, name: u ? [u.first_name, u.last_name].filter(Boolean).join(' ') : o.name, phone: u?.phone ?? o.phone, photo: u?.photo ?? null, blocked: !!u && !!bar(u), gone: !u, seen: u?.last_seen ?? null, verified: !!u?.verified }, orders: os.slice(0, 6).map((x) => ({ id: x.id, number: x.number, total: x.total, status: x.status, pay: x.pay, pay_status: x.pay_status, dep_status: x.dep_status, due: due(x), at: x.created_at })) }
     },
     async chatSend(s, u, id, d) { mustMember(s); if (!W().customers.some((x) => x.shop_id === s && x.user_id === u)) throw new Error("Mijoz hisobini o'chirgan, unga yozib bo'lmaydi"); return c.tx(() => show(post(s, u, id, 's', c.name() ?? "Do'kon", d), true)) },
+    async chatCut(s, u, ids, all) { mustMember(s); cut(s, u, ids, all, 's') },
+    async chatClear(s, u, to) { mustMember(s); if (talk(s, u).some((m) => m.check === 'wait')) throw new Error("Avval to'lov chekini tekshiring, keyin o'chirasiz"); c.tx(() => { const r = roomOf(s, u); if (r) { r.s_from = Math.max(r.s_from ?? 0, to); r.s_seen = Math.max(r.s_seen, to) } }) },
     chatUpload: (_s, _u, b) => c.file(b),
     async chatPhoto(p) { return p },
     async paySet(id, to, note) {

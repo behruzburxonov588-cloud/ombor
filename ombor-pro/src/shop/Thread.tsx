@@ -1,6 +1,6 @@
 // Suhbat oynasi: mijoz sahifasi va do'kon paneli bir xil oynani ishlatadi
 import './chat.css'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ME, type PointerEvent as PE, type ReactNode, type RefObject } from 'react'
 import { Icon } from '../components/Icon'
 import { dateOf, money, timeOf, unitLabel } from '../lib/format'
 import { shrinkPhoto } from '../lib/photo'
@@ -9,31 +9,40 @@ import type { ChatMsg, ChatPage, ChatSend, PayCheck } from './types'
 import { errText, lost } from './err'
 import { cardNo } from './shared'
 
-export interface ThreadApi { load: (after?: number, before?: number) => Promise<ChatPage>; send: (id: string, d: ChatSend) => Promise<ChatMsg>; upload: (b: Blob) => Promise<string>; photo: (path: string) => Promise<string> }
+export interface ThreadApi { load: (after?: number, before?: number) => Promise<ChatPage>; send: (id: string, d: ChatSend) => Promise<ChatMsg>; upload: (b: Blob) => Promise<string>; photo: (path: string) => Promise<string>; cut: (ids: string[], all: boolean) => Promise<void>; clear: (to: number) => Promise<void> }
 /** Hali yetib bormagan xabar */
 interface Out { id: string; d: ChatSend; blob?: Blob; url?: string; at: string; bad?: string; order?: ChatMsg['order']; product?: ChatMsg['product'] }
 export type Extra = Pick<Out, 'order' | 'product'>
 
+const GONE = "Xabar o'chirildi"
+
 export function useThread(key: string, api: ThreadApi) {
   const [msgs, setMsgs] = useState<ChatMsg[] | null>(null), [seen, setSeen] = useState(0), [out, setOut] = useState<Out[]>([]), [more, setMore] = useState(false), [err, setErr] = useState('')
-  const a = useRef(api), all = useRef<ChatMsg[] | null>(null), outs = useRef<Out[]>([]), line = useRef(Promise.resolve()), busy = useRef(false), past = useRef(false), hot = useRef(Date.now()), alive = useRef(0), local = useRef(new Map<string, string>())
+  const a = useRef(api), all = useRef<ChatMsg[] | null>(null), outs = useRef<Out[]>([]), line = useRef(Promise.resolve()), busy = useRef(false), past = useRef(false), hot = useRef(Date.now()), alive = useRef(0), local = useRef(new Map<string, string>()), dead = useRef(new Set<string>())
   a.current = api
   const put = useCallback((l: ChatMsg[], checks?: Record<string, PayCheck>) => {
     const old = all.current ?? [], m = new Map(old.map((x) => [x.id, x])); let ch = all.current === null || l.some((x) => !m.has(x.id))
-    for (const x of l) m.set(x.id, x)
+    for (const x of l) if (!dead.current.has(x.id)) m.set(x.id, x)
     if (checks) for (const [id, c] of Object.entries(checks)) { const x = m.get(id); if (x && x.check !== c) { m.set(id, { ...x, check: c }); ch = true } }
     if (ch) { all.current = [...m.values()].sort((x, y) => x.n - y.n); setMsgs(all.current) }
     return ch
+  }, [])
+  /** Boshqa oynada yoki narigi tomonda o'chirilganlar shu yerda ham o'chadi */
+  const trim = useCallback((from = 0, cut: Record<string, boolean> = {}) => {
+    const old = all.current; if (!old) return
+    const l = old.filter((x) => x.n > from && cut[x.id] !== false).map((x) => (cut[x.id] && !x.gone ? { ...x, body: GONE, photo: null, order: null, product: null, gone: true } : x))
+    if (l.length !== old.length || l.some((x, i) => x !== old[i])) { all.current = l; setMsgs(l) }
   }, [])
   const sync = useCallback(async () => {
     if (busy.current) return; busy.current = true; const run = alive.current
     try {
       const first = all.current === null, p = await a.current.load(first ? undefined : all.current!.at(-1)?.n ?? 0); if (run !== alive.current) return
       if (put(p.msgs, p.checks) && !first) hot.current = Date.now()
+      trim(p.from, p.cut)
       if (first) setMore(p.msgs.length >= 40)
       setSeen(p.seen); setErr('')
     } catch (e) { if (run === alive.current) setErr(errText(e)) } finally { busy.current = false }
-  }, [put])
+  }, [put, trim])
   // Suhbat qizg'in paytda 3 soniyada, tinchiganda 10 soniyada bir so'raladi. Sahifa ko'rinmasa so'ralmaydi
   useEffect(() => {
     const run = ++alive.current; all.current = null; outs.current = []; busy.current = false; setMsgs(null); setOut([]); setSeen(0); setErr(''); setMore(false); hot.current = Date.now()
@@ -59,6 +68,9 @@ export function useThread(key: string, api: ThreadApi) {
     msgs, seen, out, more, err, sync, local: local.current,
     send(d: ChatSend, blob?: Blob, x?: Extra) { const id = crypto.randomUUID(); setO((l) => [...l, { id, d: { ...d }, blob, url: blob && URL.createObjectURL(blob), at: new Date().toISOString(), ...x }]); push(id) },
     again, drop: (id: string) => setO((l) => l.filter((x) => x.id !== id)),
+    /** Xabarlarni o'chirish. fade tugagach ekrandan ketadi */
+    async cut(ids: string[], on: boolean, fade: () => Promise<void>) { const run = alive.current; await a.current.cut(ids, on); ids.forEach((x) => dead.current.add(x)); await fade(); if (run === alive.current) trim(0, Object.fromEntries(ids.map((x) => [x, false]))) },
+    async clear(fade: () => Promise<void>) { const run = alive.current, to = all.current?.at(-1)?.n ?? 0; await a.current.clear(to); await fade(); if (run === alive.current) { trim(to); setMore(false) } },
     async older() { const f = all.current?.[0]?.n; if (!f || past.current) return; past.current = true; const run = alive.current; try { const p = await a.current.load(undefined, f); if (run === alive.current) { setMore(p.msgs.length >= 40); put(p.msgs) } } catch (e) { if (run === alive.current) setErr(errText(e)) } finally { past.current = false } },
   }
 }
@@ -92,6 +104,35 @@ export function useKeyboard(on = true) {
 
 export interface Pay { id: string; number: number; total: number }
 export type Picker = (f: File, order?: string) => void
+/** Barmoq hozir bosib turibdi: ko'tarilganda chiqqan oynaning tugmasi bosilib ketmaydi */
+const eat = () => { const c = new AbortController(), o = { capture: true, passive: false, signal: c.signal }; addEventListener('touchend', (e) => { if (e.cancelable) e.preventDefault(); c.abort() }, o); addEventListener('touchcancel', () => c.abort(), o) }
+/** Uzoq bosish (telefon) va o'ng tugma (kompyuter). Bosilgan joyning data-id si beriladi */
+export function useHold(open: (id: string) => void) {
+  const tm = useRef(0), at = useRef([0, 0]), held = useRef(false), f = useRef(open); f.current = open
+  const id = (e: { target: EventTarget }) => (e.target as Element).closest<HTMLElement>('[data-id]')?.dataset.id, off = () => clearTimeout(tm.current)
+  useEffect(() => off, [])
+  return {
+    onPointerDown: (e: PE) => { held.current = false; off(); const x = id(e); if (e.pointerType === 'mouse' || !x) return; at.current = [e.clientX, e.clientY]; tm.current = window.setTimeout(() => { held.current = true; navigator.vibrate?.(12); eat(); f.current(x) }, 420) },
+    onPointerMove: (e: PE) => { if (Math.hypot(e.clientX - at.current[0], e.clientY - at.current[1]) > 10) off() }, onPointerUp: off, onPointerCancel: off, onPointerLeave: off,
+    onContextMenu: (e: ME) => { const x = id(e); if (!x || String(getSelection())) return; e.preventDefault(); off(); if (!held.current) { held.current = true; f.current(x) } },
+    // Uzoq bosgandan keyin barmoq ko'tarilganda ostidagi tugma bosilib ketmaydi
+    onClickCapture: (e: ME) => { if (held.current && e.detail) { held.current = false; e.preventDefault(); e.stopPropagation() } },
+  }
+}
+/** Chat ustidagi kichik oyna: telefonda pastdan, kompyuterda o'rtada */
+function Ask({ title, text, onClose, children }: { title: string; text?: string; onClose: () => void; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null), c = useRef(onClose); c.current = onClose
+  useEffect(() => {
+    const was = document.activeElement as HTMLElement | null; box.current?.focus()
+    const f = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { e.stopImmediatePropagation(); c.current() }
+      if (e.key === 'Tab') { const l = [...(box.current?.querySelectorAll<HTMLElement>('button:not(:disabled)') ?? [])], i = l.indexOf(document.activeElement as HTMLElement); e.preventDefault(); l[(i + (e.shiftKey ? -1 : 1) + l.length) % l.length]?.focus() }
+    }
+    addEventListener('keydown', f, true); return () => { removeEventListener('keydown', f, true); was?.focus?.({ preventScroll: true }) }
+  }, [])
+  return <div className="ch-as" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}><div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title}><h2>{title}</h2>{text && <p>{text}</p>}<div className="ch-al">{children}</div></div></div>
+}
+
 export interface ThreadProps {
   t: ThreadState; side: 'c' | 's'; photo: ThreadApi['photo']; children?: ReactNode; empty: ReactNode; say: (text: string, bad?: boolean) => void
   /** Bir bosishda yoziladigan gaplar. send bo'lsa darhol ketadi, bo'lmasa yozuv joyiga tushadi */
@@ -101,10 +142,13 @@ export interface ThreadProps {
   /** Xabarga ilingan tovar yoki buyurtma */
   about?: Extra | null; onAbout?: () => void
   onOrder?: (id: string) => void; onProduct?: (id: string) => void; onCheck?: (m: ChatMsg, ok: boolean) => void; busy?: boolean; off?: string; draft: string
+  /** Sarlavhadagi uch nuqta shu orqali menyuni ochadi */
+  menu?: RefObject<(() => void) | null>; extra?: { icon: string; label: string; run: () => void }[]; /** Xabar o'chirildi */ onCut?: () => void; /** Suhbat butunlay o'chirildi */ onClear?: () => void
 }
-export function Thread({ t, side, photo, children, empty, say, quick = [], quickAlways, pays = [], picker, about, onAbout, onOrder, onProduct, onCheck, busy, off, draft }: ThreadProps) {
+export function Thread({ t, side, photo, children, empty, say, quick = [], quickAlways, pays = [], picker, about, onAbout, onOrder, onProduct, onCheck, busy, off, draft, menu, extra = [], onCut, onClear }: ThreadProps) {
   const box = useRef<HTMLDivElement>(null), inn = useRef<HTMLDivElement>(null), ta = useRef<HTMLTextAreaElement>(null), file = useRef<HTMLInputElement>(null), stick = useRef(true), was0 = useRef(0), born = useRef<number | null>(null), tall = useRef(0)
   const [text, setText] = useState(() => sessionStorage.getItem(draft) ?? ''), [far, setFar] = useState(false), [below, setBelow] = useState(0), [zoom, setZoom] = useState(''), [img, setImg] = useState<{ b: Blob; u: string } | null>(null), [chek, setChek] = useState(''), [drag, setDrag] = useState(false)
+  const [ask, setAsk] = useState<{ k: 'menu' | 'clear' } | { k: 'msg'; m: ChatMsg } | { k: 'del'; l: ChatMsg[] } | null>(null), [pick, setPick] = useState<string[] | null>(null), [work, setWork] = useState(false)
   const { msgs, out } = t, last = msgs?.at(-1)?.n ?? 0, was = useRef(0)
   if (msgs && born.current === null) born.current = last
   const down = (smooth?: boolean) => { stick.current = true; setFar(false); setBelow(0); box.current?.scrollTo({ top: box.current.scrollHeight, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'auto' }) }
@@ -131,33 +175,49 @@ export function Thread({ t, side, photo, children, empty, say, quick = [], quick
   const go = (body = text) => { body = body.trim(); if (!body && !about) return; t.send({ body: body || undefined, product: about?.product?.id, order: about?.order?.id }, undefined, about ?? undefined); setText(''); onAbout?.(); ta.current?.focus({ preventScroll: true }) }
   const goImg = () => { if (!img) return; const o = pays.find((x) => x.id === chek); t.send({ body: text.trim() || undefined, order: o?.id, check: !!o }, img.b, o ? { order: { ...o, status: 'new' } } : undefined); setImg(null); setText('') }
   const list = [...(msgs ?? []).map((m) => ({ m, o: null as Out | null })), ...out.map((o) => ({ o, m: { id: o.id, n: Infinity, side, body: o.d.body?.trim() || null, photo: null, check: o.d.check ? 'wait' : null, at: o.at, order: o.order ?? null, product: o.product ?? null } as ChatMsg }))]
+  const find = (id: string) => msgs?.find((m) => m.id === id), flip = (id: string) => setPick((l) => (l ?? []).includes(id) ? l!.filter((x) => x !== id) : [...(l ?? []), id])
+  const hold = useHold((id) => { const m = find(id); if (!m) return; ta.current?.blur(); if (pick) flip(id); else setAsk({ k: 'msg', m }) })
+  if (menu) menu.current = () => { ta.current?.blur(); setAsk({ k: 'menu' }) }
+  const picked = (pick ?? []).map(find).filter((m): m is ChatMsg => !!m)
+  // O'chirilgan xabarlar o'z joyida yig'ilib ketadi, qolganlari silliq suriladi
+  const fade = async (ids?: string[]) => {
+    const l = [...(inn.current?.querySelectorAll<HTMLElement>('[data-id]') ?? [])].filter((e) => !ids || ids.includes(e.dataset.id!)); if (!l.length || document.hidden || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const end = Promise.all(l.map((e) => { e.style.overflow = 'hidden'; return e.animate([{ height: e.offsetHeight + 'px', opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)', offset: .5 }, { height: 0, marginTop: 0, marginBottom: 0, opacity: 0, transform: 'scale(.94)' }], { duration: 260, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' }).finished }))
+    await Promise.race([end, new Promise((r) => setTimeout(r, 500))]).catch(() => {})
+  }
+  const act = async (f: () => Promise<void>, ok: string, then?: () => void) => { if (work) return; setWork(true); try { await f(); setAsk(null); setPick(null); if (ok) say(ok); then?.() } catch (e) { say(errText(e), true) } finally { setWork(false) } }
+  const del = (l: ChatMsg[], on: boolean) => void act(() => t.cut(l.map((m) => m.id), on, () => { setAsk(null); return fade(l.map((m) => m.id)) }), '', onCut)
+  const copy = (s: string) => navigator.clipboard.writeText(s).then(() => say('Nusxa olindi')).catch(() => say("Nusxalab bo'lmadi", true))
+  const sel = (id: string) => (pick ? { role: 'checkbox', tabIndex: 0, 'aria-checked': pick.includes(id), onClick: () => flip(id), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); flip(id) } } } : {})
   const chips = quick.length > 0 && !off && !img && (quickAlways ? !text : msgs?.length === 0 && !out.length)
-  return <div className={'ch' + (drag ? ' drag' : '')} onDragOver={(e) => { if (!off && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false) }} onDrop={(e) => { if (off) return; e.preventDefault(); setDrag(false); void take(e.dataTransfer.files[0]) }}>
+  return <div className={'ch' + (drag ? ' drag' : '') + (pick ? ' pick' : '')} onDragOver={(e) => { if (!off && e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDrag(true) } }} onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDrag(false) }} onDrop={(e) => { if (off) return; e.preventDefault(); setDrag(false); void take(e.dataTransfer.files[0]) }}>
     {children}
-    <div className="ch-mid"><div className="ch-list" ref={box} tabIndex={0} role="log" aria-label="Suhbat" onScroll={(e) => { const b = e.currentTarget, d = b.scrollHeight - b.scrollTop - b.clientHeight; if (d < 60) { stick.current = true; setBelow(0) } else if (b.scrollTop < was0.current - 1) stick.current = false; was0.current = b.scrollTop; setFar(!stick.current && d > 300); if (b.scrollTop < 120) older() }}><div ref={inn}>
+    <div className="ch-mid"><div className="ch-list" ref={box} tabIndex={0} role="log" aria-label="Suhbat" onScroll={(e) => { const b = e.currentTarget, d = b.scrollHeight - b.scrollTop - b.clientHeight; if (d < 60) { stick.current = true; setBelow(0) } else if (b.scrollTop < was0.current - 1) stick.current = false; was0.current = b.scrollTop; setFar(!stick.current && d > 300); if (b.scrollTop < 120) older() }} {...hold}><div ref={inn}>
       {t.err && !msgs && <div className="ch-emp"><Icon name="alert" size={30} /><b>Suhbat ochilmadi</b><p>{t.err}</p><button type="button" className="ch-b" onClick={() => void t.sync()}>Qayta urinish</button></div>}
       {!msgs && !t.err && <div className="ch-sk" aria-busy="true" aria-label="Yuklanmoqda"><i /><i /><i /><i /></div>}
       {t.more && <p className="ch-old">Oldingi xabarlar yuklanmoqda…</p>}
       {msgs && !list.length && <div className="ch-emp">{empty}</div>}
       {list.map(({ m, o }, i) => {
         const p = list[i - 1]?.m, x = list[i + 1]?.m, day = !p || tk(p.at) !== tk(m.at), mine = m.side === side, near = (a?: ChatMsg) => !!a && a.side === m.side && tk(a.at) === tk(m.at) && Math.abs(Date.parse(a.at) - Date.parse(m.at)) < 300000, card = !mine && m.body?.match(CARD)?.[0]
-        if (m.side === 'x') return <Fragment key={m.id}>{day && <p className="ch-day"><span>{dayOf(m.at)}</span></p>}<p className={'ch-sys' + (/qabul qilindi/.test(m.body ?? '') ? ' ok' : /tasdiqlanmadi|bekor/.test(m.body ?? '') ? ' no' : '')}><span>{m.order && <b>#{m.order.number}</b>}{m.body}<time>{timeOf(m.at)}</time></span></p></Fragment>
+        if (m.side === 'x') return <Fragment key={m.id}>{day && <p className="ch-day"><span>{dayOf(m.at)}</span></p>}<p data-id={m.id} {...sel(m.id)} className={'ch-sys' + (pick?.includes(m.id) ? ' csel' : '') + (/qabul qilindi/.test(m.body ?? '') ? ' ok' : /tasdiqlanmadi|bekor/.test(m.body ?? '') ? ' no' : '')}><span>{m.order && <b>#{m.order.number}</b>}{m.body}<time>{timeOf(m.at)}</time></span></p></Fragment>
         return <Fragment key={m.id}>{day && <p className="ch-day"><span>{dayOf(m.at)}</span></p>}
-          <div className={'ch-m ' + (mine ? 'cmi' : 'cyo') + (!day && near(p) ? ' csub' : '') + (near(x) ? '' : ' ctail') + (m.n > (born.current ?? 0) ? ' cin' : '') + (o?.bad ? ' cbad' : '') + (m.photo || o?.blob ? ' cpic' : '')}><div className="ch-bb">
+          <div data-id={o ? undefined : m.id} {...(o ? {} : sel(m.id))} className={'ch-m ' + (pick?.includes(m.id) ? 'csel ' : '') + (m.gone ? 'cgo ' : '') + (mine ? 'cmi' : 'cyo') + (!day && near(p) ? ' csub' : '') + (near(x) ? '' : ' ctail') + (m.n > (born.current ?? 0) ? ' cin' : '') + (o?.bad ? ' cbad' : '') + (m.photo || o?.blob ? ' cpic' : '')}><div className="ch-bb" inert={!!pick}>
             {side === 's' && mine && !(!day && near(p)) && m.who && <small className="ch-who">{m.who}</small>}
             {(m.photo || o?.url) && <Photo path={m.photo} url={o?.url ?? t.local.get(m.id)} get={photo} open={setZoom} />}
             {m.product && <button type="button" className="ch-pr" onClick={() => onProduct?.(m.product!.id)}><span>{(m.product.photo ?? stockPhoto(m.product.name)) ? <img src={m.product.photo ?? stockPhoto(m.product.name)!} alt="" /> : <Icon name="box" size={22} />}</span><span><b>{m.product.name}</b><small>{money(m.product.price)} so'm{m.product.unit !== 'dona' && ' / ' + unitLabel(m.product.unit)}</small></span></button>}
             {m.order && <button type="button" className="ch-or" onClick={() => onOrder?.(m.order!.id)}><Icon name={m.check ? 'wallet' : 'receipt'} size={18} /><span><b>{m.check ? "To'lov cheki" : 'Buyurtma'} #{m.order.number}</b><small>{money(m.check ? m.order.sum ?? m.order.total : m.order.total)} so'm</small></span></button>}
             {m.check && !o && <p className={'ch-ck c-' + m.check}><Icon name={m.check === 'ok' ? 'check' : m.check === 'no' ? 'x' : 'clock'} size={15} stroke={2.6} />{CHECKS[m.check]}</p>}
-            {m.body && <p className="ch-t"><Rich t={m.body} /></p>}
+            {m.body && <p className="ch-t">{m.gone && <Icon name="trash" size={15} />}<Rich t={m.body} /></p>}
             {card && <button type="button" className="ch-cp" onClick={() => navigator.clipboard.writeText(card.replace(/\D/g, '')).then(() => say('Karta raqami nusxalandi')).catch(() => say("Nusxalab bo'lmadi, raqamni belgilab oling", true))}><Icon name="copy" size={16} />Karta raqamini nusxalash</button>}
             {m.check === 'wait' && onCheck && <div className="ch-ys"><button type="button" className="y" disabled={busy} onClick={() => onCheck(m, true)}><Icon name="check" size={18} stroke={2.6} />Pul tushdi</button><button type="button" disabled={busy} onClick={() => onCheck(m, false)}>Tushmadi</button></div>}
-            <span className="ch-tm"><time>{timeOf(m.at)}</time>{mine && <Ticks s={o ? 'go' : t.seen >= m.n ? 'seen' : 'ok'} />}</span></div>
+            <span className="ch-tm"><time>{timeOf(m.at)}</time>{mine && <Ticks s={o ? 'go' : t.seen >= m.n ? 'seen' : 'ok'} />}</span>
+            {!o && !pick && <button type="button" className="ch-mo" aria-label="Xabar menyusi" onClick={() => setAsk({ k: 'msg', m })}><Icon name="more" size={18} stroke={2.8} /></button>}</div>
             {o?.bad && <div className="ch-er" role="alert"><span>{o.bad}</span><button type="button" onClick={() => t.again(o.id)}>Qayta yuborish</button><button type="button" onClick={() => { if (o.d.body && !text) setText(o.d.body); t.drop(o.id) }}>O'chirish</button></div>}</div></Fragment> })}
     </div></div>
     {(far || below > 0) && <button type="button" className="ch-dn" aria-label={below ? `${below} ta yangi xabar, pastga` : 'Pastga'} onClick={() => down(true)}><Icon name="chev" size={22} stroke={2.4} />{below > 0 && <em>{below}</em>}</button>}</div>
     {t.err && msgs && <p className="ch-net" role="status"><Icon name="alert" size={16} />{t.err}</p>}
-    {off ? <p className="ch-off">{off}</p> : <div className="ch-in">
+    {pick ? <div className="ch-sb"><button type="button" aria-label="Tanlashni yopish" onClick={() => setPick(null)}><Icon name="x" size={22} /></button><b role="status">{picked.length ? `${picked.length} ta tanlandi` : 'Xabarlarni bosib tanlang'}</b><button type="button" className="d" disabled={!picked.length} onClick={() => setAsk({ k: 'del', l: picked })}><Icon name="trash" size={20} />O'chirish</button></div>
+      : off ? <p className="ch-off">{off}</p> : <div className="ch-in">
       {chips && <div className="ch-q" role="group" aria-label="Tayyor gaplar">{quick.map((q) => <button type="button" key={q.t} onClick={() => { if (q.send) go(q.body ?? q.t); else { setText(q.body ?? q.t); ta.current?.focus() } }}>{q.t}</button>)}</div>}
       {about && <div className="ch-ab"><Icon name={about.product ? 'tag' : 'receipt'} size={18} /><span><b>{about.product?.name ?? `Buyurtma #${about.order!.number}`}</b><small>{about.product ? 'Shu tovar haqida savol' : `${money(about.order!.total)} so'm`}</small></span><button type="button" aria-label="Olib tashlash" onClick={onAbout}><Icon name="x" size={18} /></button></div>}
       <form onSubmit={(e) => { e.preventDefault(); go() }}>
@@ -171,8 +231,29 @@ export function Thread({ t, side, photo, children, empty, say, quick = [], quick
       <div className="ch-pi"><img src={img.u} alt="Yuboriladigan rasm" /></div>
       {pays.length > 0 && <div className="ch-pc" role="group" aria-label="Rasm turi">{pays.map((p) => <button type="button" key={p.id} className={chek === p.id ? 'on' : ''} aria-pressed={chek === p.id} onClick={() => setChek(p.id)}><b>#{p.number} buyurtma cheki</b><small>{money(p.total)} so'm</small></button>)}<button type="button" className={chek ? '' : 'on'} aria-pressed={!chek} onClick={() => setChek('')}><b>Oddiy rasm</b><small>to'lov emas</small></button></div>}
       <form onSubmit={(e) => { e.preventDefault(); goImg() }}><input maxLength={2000} value={text} aria-label="Izoh" placeholder="Izoh (ixtiyoriy)" onChange={(e) => setText(e.target.value)} /><button type="submit" className="ch-ps"><Icon name="send" size={20} />{chek ? 'Chekni yuborish' : 'Yuborish'}</button></form></div>}
+    {ask?.k === 'menu' && <Ask title="Suhbat" onClose={() => setAsk(null)}>
+      {extra.map((x) => <button type="button" key={x.label} onClick={() => { setAsk(null); x.run() }}><Icon name={x.icon} size={21} />{x.label}</button>)}
+      {msgs?.length ? <><button type="button" onClick={() => { setAsk(null); setPick([]) }}><Icon name="check" size={21} />Xabarlarni tanlash</button><button type="button" className="d" onClick={() => setAsk({ k: 'clear' })}><Icon name="trash" size={21} />Suhbatni o'chirish</button></> : <p>Hali xabar yo'q</p>}</Ask>}
+    {ask?.k === 'msg' && <Ask title={ask.m.body && !ask.m.gone ? (ask.m.body.length > 90 ? ask.m.body.slice(0, 90) + '…' : ask.m.body) : ask.m.gone ? GONE : ask.m.check ? "To'lov cheki" : ask.m.photo ? 'Rasm' : 'Xabar'} onClose={() => setAsk(null)}>
+      {ask.m.body && !ask.m.gone && <button type="button" onClick={() => { const b = ask.m.body!; setAsk(null); void copy(b) }}><Icon name="copy" size={21} />Nusxa olish</button>}
+      <button type="button" onClick={() => { setPick([ask.m.id]); setAsk(null) }}><Icon name="check" size={21} />Bir nechtasini tanlash</button>
+      <button type="button" className="d" onClick={() => setAsk({ k: 'del', l: [ask.m] })}><Icon name="trash" size={21} />O'chirish</button></Ask>}
+    {ask?.k === 'del' && <Del l={ask.l} side={side} work={work} go={(on) => del(ask.l, on)} onClose={() => setAsk(null)} />}
+    {ask?.k === 'clear' && <Ask title="Suhbat o'chirilsinmi?" text={CLEAR[side]} onClose={() => setAsk(null)}>
+      <button type="button" className="d f" disabled={work} onClick={() => void act(() => t.clear(() => { setAsk(null); return fade() }), side === 's' ? "Suhbat o'chirildi" : '', onClear)}><Icon name="trash" size={21} />Ha, o'chirish</button><button type="button" className="c" onClick={() => setAsk(null)}>Bekor qilish</button></Ask>}
     {zoom && <Lightbox src={zoom} onClose={() => setZoom('')} />}
   </div>
+}
+
+export const CLEAR = { c: "Hamma xabar sizda o'chadi, do'konda qoladi. Buyurtmalaringizga ta'sir qilmaydi.", s: "Suhbat sizning ro'yxatingizdan ketadi, mijozda qoladi. Mijoz yana yozsa, qaytadan chiqadi." }
+/** Qayerdan o'chishi tugmaning o'zida yoziladi. Narigi tomonda faqat o'zi yozgan xabar o'chadi */
+function Del({ l, side, work, go, onClose }: { l: ChatMsg[]; side: 'c' | 's'; work: boolean; go: (on: boolean) => void; onClose: () => void }) {
+  const one = l.length === 1, wait = side === 's' && l.some((m) => m.check === 'wait'), chek = l.some((m) => m.check), own = l.every((m) => m.side === side), on = own && !chek && !l.some((m) => m.gone), who = side === 'c' ? "do'konda" : 'mijozda', bu = side === 'c' ? 'menda' : 'bizda'
+  return <Ask title={one ? "Xabar o'chirilsinmi?" : `${l.length} ta xabar o'chirilsinmi?`} onClose={onClose}
+    text={wait ? "Bu yerda tekshirilmagan to'lov cheki bor. Avval pul tushganini belgilang, keyin o'chirasiz." : chek ? `To'lov cheki pul hujjati, u ${who} qoladi.` : on ? undefined : own ? undefined : `${one ? 'Bu xabarni' : 'Ayrimlarini'} ${side === 'c' ? "do'kon" : 'mijoz'} yozgan, shuning uchun faqat ${side === 'c' ? 'sizda' : "do'koningizda"} o'chadi.`}>
+    {!wait && on && <button type="button" className="d f" disabled={work} onClick={() => go(true)}><Icon name="trash" size={21} />{side === 'c' ? 'Menda' : 'Bizda'} ham, {who} ham o'chirish</button>}
+    {!wait && <button type="button" className={'d' + (on ? '' : ' f')} disabled={work} onClick={() => go(false)}><Icon name="trash" size={21} />Faqat {bu} o'chirish</button>}
+    <button type="button" className="c" onClick={onClose}>{wait ? 'Tushunarli' : 'Bekor qilish'}</button></Ask>
 }
 
 /** O'tkazma uchun karta: raqam bir bosishda nusxalanadi */

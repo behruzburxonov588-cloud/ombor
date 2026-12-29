@@ -54,10 +54,10 @@ export interface SubPayment { id: string; months: number; sum: number; status: '
 export interface WebAdmin { price: number; trial_days: number; rate: number; state: SubState; pending: boolean; store: OwnStore | null; payments: SubPayment[] }
 
 /** Suhbatdagi bitta xabar. side: c mijoz, s do'kon, x tizim */
-export interface ChatMsg { id: string; n: number; side: 'c' | 's' | 'x'; body: string | null; photo: string | null; check: PayCheck | null; at: string; order: { id: string; number: number; total: number; /** To'lanadigan summa: oldindan to'lov bo'lsa, faqat o'shasi */ sum?: number; status: WebStatus } | null; product: { id: string; name: string; photo: string | null; unit: string; price: number } | null; who?: string | null }
+export interface ChatMsg { id: string; n: number; side: 'c' | 's' | 'x'; body: string | null; photo: string | null; check: PayCheck | null; at: string; order: { id: string; number: number; total: number; /** To'lanadigan summa: oldindan to'lov bo'lsa, faqat o'shasi */ sum?: number; status: WebStatus } | null; product: { id: string; name: string; photo: string | null; unit: string; price: number } | null; who?: string | null; /** Yozgan odam hammada o'chirgan: matni va rasmi yo'q */ gone?: boolean }
 export interface ChatSend { body?: string; photo?: string; order?: string; product?: string; check?: boolean }
-export interface ChatPage { msgs: ChatMsg[]; /** Narigi tomon qaysi xabargacha o'qigan */ seen: number; checks: Record<string, PayCheck> }
-export interface ChatRow { user_id: string; name: string; phone: string | null; photo: string | null; blocked: boolean; at: string; last: { side: ChatMsg['side']; body: string | null; photo: boolean; check: PayCheck | null; seen: boolean } | null; new: number; wait: boolean }
+export interface ChatPage { msgs: ChatMsg[]; /** Narigi tomon qaysi xabargacha o'qigan */ seen: number; checks: Record<string, PayCheck>; /** Shu raqamgacha bo'lganlari bu tomonda o'chirilgan */ from?: number; /** O'chirilgan xabarlar: true izi qoladi, false butunlay ketadi */ cut?: Record<string, boolean> }
+export interface ChatRow { user_id: string; /** Oxirgi xabar raqami */ n: number; name: string; phone: string | null; photo: string | null; blocked: boolean; at: string; last: { side: ChatMsg['side']; body: string | null; photo: boolean; check: PayCheck | null; seen: boolean } | null; new: number; wait: boolean }
 export interface ChatOrder { id: string; number: number; total: number; status: WebStatus; pay: PayKind; pay_status: WebOrder['pay_status']; dep_status: WebOrder['dep_status']; due: number; at: string }
 export interface ChatOpen extends ChatPage { user: { user_id: string; name: string; phone: string | null; photo: string | null; blocked: boolean; gone: boolean; seen: string | null; verified: boolean }; orders: ChatOrder[] }
 export type PaySet = 'paid' | 'no' | 'unpaid' | 'refunded' | 'kept' | 'waive'
@@ -102,6 +102,10 @@ export interface ShopApi {
   chat(slug: string, after?: number, before?: number): Promise<ChatPage>
   chatNew(slug: string): Promise<number>
   say(slug: string, id: string, d: ChatSend): Promise<ChatMsg>
+  /** Xabarni o'chirish. all: do'konda ham o'chadi, faqat o'zi yozganlari uchun */
+  chatCut(slug: string, ids: string[], all: boolean): Promise<void>
+  /** Suhbatni o'zida tozalash, ekrandagi oxirgi xabargacha */
+  chatClear(slug: string, to: number): Promise<void>
   chatUpload(storeId: string, b: Blob): Promise<string>
   chatPhoto(path: string): Promise<string>
 }
@@ -123,6 +127,9 @@ export interface OwnerWeb {
   chats(shopId: string): Promise<ChatRow[]>
   chatOpen(shopId: string, userId: string, after?: number, before?: number): Promise<ChatOpen>
   chatSend(shopId: string, userId: string, id: string, d: ChatSend): Promise<ChatMsg>
+  /** all: mijozda ham o'chadi, faqat do'kon yozganlari uchun */
+  chatCut(shopId: string, userId: string, ids: string[], all: boolean): Promise<void>
+  chatClear(shopId: string, userId: string, to: number): Promise<void>
   chatUpload(shopId: string, userId: string, b: Blob): Promise<string>
   chatPhoto(path: string): Promise<string>
   /** Pul tushganini faqat do'kon belgilaydi */

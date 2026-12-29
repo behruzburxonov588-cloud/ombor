@@ -45,6 +45,7 @@ const P: Record<string, string> = {
   mic: 'M12 3a3 3 0 0 1 3 3v6a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5 11a7 7 0 0 0 14 0M12 18v3M9 21h6',
   back: 'M19 12H5M11 6l-6 6 6 6',
   home: 'M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6H9v6H5a1 1 0 0 1-1-1z',
+  more: 'M12 5.500h.01M12 12h.01M12 18.500h.01',
   menu: 'M5 5h5v5H5zM14 5h5v5h-5zM5 14h5v5H5zM14 14h5v5h-5z',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
   register: 'M4 13h16v7H4zM7 13V8h10v5M9 4h6v4H9zM8 16.5h.01M12 16.5h.01M16 16.5h.01',

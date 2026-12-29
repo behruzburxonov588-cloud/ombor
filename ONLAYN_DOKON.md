@@ -65,4 +65,5 @@ Ikkalasi summani solishtiradi va bitta to'lovni ikki marta yozmaydi. Brauzerdan 
 - Tovarga rasm qo'yilmagan bo'lsa, umumiy rasm chiqadi. Sotuvga o'z rasmingizni qo'ygan yaxshi.
 - Yangi buyurtma har 10 soniyada tekshiriladi, shuning uchun bir necha soniya kechikishi mumkin. Ovoz chiqishi uchun Ombor Pro ochiq turishi kerak.
 - Kuryerlar uchun alohida ilova yo'q.
+- Chatda xabarni o'chirish: telefonda xabarni bosib turing, kompyuterda yonidagi uch nuqtani bosing. O'zingiz yozganingiz ikkala tomonda ham o'chadi, mijoz yozgani faqat sizda yashirinadi. Butun suhbat tepadagi uch nuqta orqali o'chiriladi va mijozda qoladi; u yana yozsa, qaytib chiqadi. To'lov cheki pul hujjati: hammada o'chmaydi, tekshirmaguningizcha yashirib ham bo'lmaydi. Kim o'chirgani faoliyat tarixida yoziladi.
 - Chat har 3–10 soniyada yangilanadi. Mijoz saytni yopib qo'ygan bo'lsa, javobingizni keyingi kirganda ko'radi.
