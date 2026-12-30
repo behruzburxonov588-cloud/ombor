@@ -60,7 +60,7 @@ export function Bell() {
   const set = async (x: Partial<AlertCfg>) => { try { await api.saveSettings(shop.id, { alerts: { ...(shop.settings?.alerts ?? {}), ...x } }); await reload(); void load() } catch (e) { toast(errText(e), 'err') } }
   const c = shop.settings?.alerts ?? {}
   return <>
-    <button type="button" className={'bell' + (fresh ? ' has' : '')} aria-label={fresh ? `Ogohlantirishlar, ${fresh} ta yangi` : 'Ogohlantirishlar'} onClick={show}><Icon name="bell" size={20} />{fresh > 0 && <i className="num" key={fresh}>{fresh > 99 ? '99+' : fresh}</i>}</button>
+    <button type="button" className={'bell' + (fresh ? ' has' : '')} aria-label={fresh ? `Ogohlantirishlar, ${fresh} ta yangi` : 'Ogohlantirishlar'} onClick={show}><Icon name="bell" size={20} />{fresh > 0 && <i className="num" key={fresh}>{fresh > 99 ? '99+' : fresh}</i>}<span className="lbl">Ogohlantirishlar</span></button>
     {open && <Sheet title={cfg ? 'Nimalar eslatilsin' : 'Ogohlantirishlar'} sub={cfg ? (all ? undefined : shop.name) : all ? 'Barcha filiallar' : shop.name} onClose={close} foot={role === 'owner' && !all ? <button type="button" className="btn sec" onClick={() => setCfg(!cfg)}><Icon name={cfg ? 'back' : 'gear'} size={18} />{cfg ? "Ro'yxatga qaytish" : 'Sozlash'}</button> : undefined}>
       {cfg ? <div className="on-np">{ORDER.map((k) => <Switch key={k} on={c[k] !== false} set={(v) => void set({ [k]: v })} t={KIND[k][1]} s={KIND[k][2]} />)}
         <Switch on={!!c.block} set={(v) => void set({ block: v })} t="Muddati o'tgan tovar sotilmasin" s="Kassada sotib bo'lmaydi, avval chiqim qilinadi" />

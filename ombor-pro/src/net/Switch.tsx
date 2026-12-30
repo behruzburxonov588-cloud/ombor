@@ -47,6 +47,7 @@ export function BranchSwitch() {
   return (
     <div className="brs" ref={box}>
       <button ref={btn} type="button" className={'brs-b' + (open ? ' on' : '')} aria-haspopup="menu" aria-expanded={open} aria-label={'Filial: ' + (all ? 'Barcha filiallar' : shop.name) + '. Almashtirish'} onClick={() => setOpen(!open)}>
+        <span className="brs-i">{all ? <span className="br-f all"><Icon name="grid" size={18} /></span> : <BranchFace h={shop} size={34} />}</span>
         <span className="brs-t" key={all ? 'all' : shop.id}><b>{all ? 'Barcha filiallar' : shop.name}</b><small>{all ? `${branches.length} ta filial` : shop.closed ? 'Vaqtincha yopiq' : shop.parent_id ? KINDS[shop.kind ?? 'dokon'] : 'Asosiy filial'}</small></span><Icon name="chev" size={18} />
       </button>
       {open && <div className="brs-pop" role="menu" aria-label="Filialni tanlash">

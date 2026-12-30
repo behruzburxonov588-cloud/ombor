@@ -227,10 +227,6 @@ h1 { font-size: 30px; letter-spacing: -0.02em }
 .nav a { transition: background-color .15s, color .15s }
 .nav a.active { box-shadow: 0 4px 14px rgba(0,0,0,.18) }
 .nav a.active svg { color: var(--side-act-ic) }
-.today { margin: 0 4px; padding: 14px 16px; border-radius: 14px; background: var(--side-panel); border: 1px solid var(--side-line) }
-.today small { display: block; font-size: 12.5px; color: var(--side-muted) }
-.today b { display: block; font-size: 22px; font-weight: 800; letter-spacing: -0.02em; margin-top: 2px }
-.today span { font-size: 12.5px; color: var(--mint) }
 
 /* Ko'rsatkich kartalari */
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 14px }
@@ -239,7 +235,6 @@ h1 { font-size: 30px; letter-spacing: -0.02em }
 .stat b { display: block; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; margin-top: 4px }
 .stat.red b { color: var(--red) } .stat.teal b { color: var(--teal-d) }
 
-@media (max-width: 860px) { .today { display: none } }
 @media (max-width: 860px) {
   .stats, .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 10px !important }
   .stat { padding: 12px 14px } .stat b { font-size: 19px }
@@ -258,8 +253,6 @@ h1 { font-size: 30px; letter-spacing: -0.02em }
 }
 [data-theme="toza"] .nav a.active { box-shadow: inset 3px 0 0 var(--blue) }
 [data-theme="toza"] .brand b { color: var(--blue) }
-[data-theme="toza"] .today b { color: var(--ink) }
-[data-theme="toza"] .today span { color: var(--teal-d) }
 [data-theme="toza"] .avatar { color: #fff }
 
 /* Tungi: qorong'i, uzoq smenada ko'z charchamaydi */
@@ -369,7 +362,6 @@ h1 { font-size: 30px; letter-spacing: -0.02em }
   .nav a.active svg { color: var(--blue) }
   .nav a:hover:not(.active) { background: transparent }
   .nav a .badge { position: absolute; top: 2px; left: calc(50% + 6px); margin: 0; min-width: 18px; height: 18px; padding: 0 5px; display: grid; place-items: center; font-size: 11px; line-height: 1 }
-  .today { display: none }
   .main { padding-bottom: calc(96px + env(safe-area-inset-bottom)) }
   .cart-bar { bottom: calc(78px + env(safe-area-inset-bottom)) }
   .main:has(.cart-bar) { padding-bottom: calc(170px + env(safe-area-inset-bottom)) }
@@ -610,18 +602,11 @@ html[data-intro="on"] .lg3 * { animation-play-state: paused !important }
 .nav a.active svg { color: var(--gold) }
 [data-theme="toza"] .nav a.active svg { color: var(--gold) }
 .nav a.active .badge { background: var(--gold); color: var(--ink) }
-.today, [data-theme="toza"] .today { position: relative; overflow: hidden; border: 0; color: #fff; padding: 16px 16px 14px;
-  background: radial-gradient(140px 100px at 100% 0%, rgba(242,179,61,.35), transparent 70%), linear-gradient(150deg, #1D3B8C, #12276A) ; box-shadow: 0 10px 24px rgba(18,39,106,.25) }
-.today small, [data-theme="toza"] .today small { color: #B7C5EC }
-.today b, [data-theme="toza"] .today b { color: #fff; font-size: 24px; animation: tbump .3s ease-out }
-.today b em { font-style: normal; font-size: 13px; color: #B7C5EC; font-weight: 600 }
-.today span, [data-theme="toza"] .today span { display: inline-block; margin-top: 8px; color: var(--gold); background: rgba(242,179,61,.14); padding: 3px 10px; border-radius: 999px; font-weight: 700 }
-.today::after { content: ''; position: absolute; right: -18px; bottom: -22px; width: 84px; height: 84px; border-radius: 50%; border: 14px solid rgba(255,255,255,.05) }
 @media (max-width: 860px) {
   [data-theme="toza"] .nav a.active, .nav a.active { background: var(--blue-l); color: var(--blue); box-shadow: none }
   .nav a.active svg { color: var(--blue) }
 }
-@media (prefers-reduced-motion: reduce) { .page, .today b { animation: none } }
+@media (prefers-reduced-motion: reduce) { .page { animation: none } }
 @media (max-width: 860px) { .only-lg { display: none !important } }
 
 /* ===== Ko'rsatkich kartochkalari ===== */
@@ -1492,13 +1477,6 @@ h2 { font-size: 17px; font-weight: 650; letter-spacing: -0.01em }
 [data-theme="kok"] .nav a.active { background: rgba(255,255,255,.14); color: #fff; box-shadow: none }
 [data-theme="kok"] .nav a.active svg { color: var(--gold) }
 .badge { font-size: 11.5px; padding: 1px 7px; font-weight: 700 }
-.today, [data-theme="toza"] .today { background: var(--side-panel); color: var(--side-ink); border: 1px solid var(--side-line); box-shadow: none; padding: 14px; border-radius: 12px }
-.today::after { display: none }
-.today small, [data-theme="toza"] .today small { color: var(--side-muted); font-size: 12.5px; font-weight: 500 }
-.today b, [data-theme="toza"] .today b { color: var(--side-ink); font-size: 21px; font-weight: 700; letter-spacing: -0.02em }
-.today b em { color: var(--side-muted) }
-.today span, [data-theme="toza"] .today span { background: transparent; padding: 0; margin-top: 2px; color: var(--side-muted); font-weight: 500; font-size: 13px }
-[data-theme="kok"] .today { background: rgba(255,255,255,.07); border-color: rgba(255,255,255,.1) }
 .me { border-radius: 12px; padding: 10px }
 .avatar { width: 34px; height: 34px; flex-basis: 34px; font-size: 13px; background: var(--blue); color: #fff }
 .icbtn { border-radius: 8px; width: 36px; height: 36px }
