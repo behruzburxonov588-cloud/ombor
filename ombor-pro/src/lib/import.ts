@@ -6,7 +6,7 @@ import { catLabel, type Kind } from './kind'
 export type FieldId = 'name' | 'barcode' | 'category' | 'unit' | 'buy' | 'sell' | 'stock' | 'min' | '-'
 export const FIELDS: { value: FieldId; label: string }[] = [
   { value: 'name', label: 'Nomi' }, { value: 'barcode', label: 'Shtrix-kod' }, { value: 'category', label: "Bo'lim" }, { value: 'unit', label: "O'lchov" },
-  { value: 'buy', label: 'Kelish narxi' }, { value: 'sell', label: 'Sotuv narxi' }, { value: 'stock', label: 'Qoldiq' }, { value: 'min', label: 'Eng kam qoldiq' }, { value: '-', label: "Kerak emas (o'tkazib yuborish)" },
+  { value: 'buy', label: 'Kelish narxi' }, { value: 'sell', label: 'Sotuv narxi' }, { value: 'stock', label: 'Qoldiq' }, { value: 'min', label: 'Nechta qolganda eslatish' }, { value: '-', label: "Kerak emas (o'tkazib yuborish)" },
 ]
 const norm = (s: string) => s.toLowerCase().replace(/[‘’`ʻʼ]/g, "'").replace(/[._:*()/-]+/g, ' ').replace(/\s+/g, ' ').trim()
 

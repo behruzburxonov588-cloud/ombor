@@ -25,3 +25,9 @@ export function flyToCart(tile: HTMLElement) {
   ], { duration: 420, easing: 'cubic-bezier(.4,0,.3,1)' })
   an.onfinish = end; an.oncancel = end; setTimeout(end, 700)
 }
+
+/** Tanlangan bo'lim qatorning o'rtasida ko'rinsin. Faqat shu qator suriladi, sahifa joyidan qimirlamaydi */
+export function centerTab(nav: HTMLElement | null) {
+  const e = nav?.querySelector<HTMLElement>(':scope > .on'); if (!nav || !e || nav.scrollWidth <= nav.clientWidth) return
+  const a = nav.getBoundingClientRect(), b = e.getBoundingClientRect(); nav.scrollLeft += b.left - a.left - (a.width - b.width) / 2
+}

@@ -2,8 +2,9 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties, type Mous
 import { createPortal } from 'react-dom'
 import { Link, useNavigate } from 'react-router-dom'
 import { Icon } from '../components/Icon'
-import { initials, money, qty as fq, unitLabel } from '../lib/format'
+import { money, qty as fq, unitLabel } from '../lib/format'
 import { stockPhoto } from '../lib/stock-photo'
+import { Shakl } from './Shakl'
 import type { ShopItem } from './types'
 import { useStore } from './ctx'
 import { Mini } from './Bezak'
@@ -35,12 +36,10 @@ export function morph(e: MouseEvent, el: HTMLElement | null, id: string, go: () 
 }
 /** Tovarning o'z rasmi yoki nomiga mos tayyor rasm bormi */
 export const hasPic = (p: ShopItem) => !!(p.photo ?? p.photos[0] ?? stockPhoto(p.name))
-/** Rasmsiz tovar belgisi. Bitta so'zdan ikki harf olinadi: "O" nolga o'xshab qolmasin */
-const short = (n: string) => { const w = n.trim().split(/\s+/); return w.length > 1 ? initials(n) : (w[0] ?? '').slice(0, 2).replace(/^./, (c) => c.toUpperCase()) }
 export function Pic({ src, name, eager }: { src?: string | null; name: string; eager?: boolean }) {
   const [bad, setBad] = useState(false), [ok, setOk] = useState(false), u = src || stockPhoto(name)
   useEffect(() => { setBad(false) }, [u])
-  return u && !bad ? <img className={'pic' + (ok ? ' ok' : '')} src={u} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" ref={(e) => { if (e?.complete && e.naturalWidth) setOk(true) }} onLoad={() => setOk(true)} onError={() => setBad(true)} /> : <span className="pic none" aria-hidden>{short(name)}</span>
+  return u && !bad ? <img className={'pic' + (ok ? ' ok' : '')} src={u} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" ref={(e) => { if (e?.complete && e.naturalWidth) setOk(true) }} onLoad={() => setOk(true)} onError={() => setBad(true)} /> : <Shakl name={name} />
 }
 
 let flying = 0
@@ -84,6 +83,11 @@ export function Card({ p, i = 0 }: { p: ShopItem; i?: number }) {
     <div className="cap"><Price p={p} /><Link to={to} className="nm" onClick={(e) => morph(e, box.current, p.id, () => go(to))}>{p.name}</Link>{p.left != null && p.has && <em>{fq(p.left, p.unit)} qoldi</em>}</div>
     <Fav id={p.id} name={p.name} /><Stepper p={p} wide from={() => box.current} />
   </article>
+}
+/** Ixcham tovar qatori: rasm, nomi, narxi va savat tugmasi */
+export function Line({ p, i = 0 }: { p: ShopItem; i?: number }) {
+  const { slug } = useStore(), box = useRef<HTMLDivElement>(null)
+  return <article className={'ln' + (p.has ? '' : ' out')} style={{ '--i': Math.min(i, 8) } as CSSProperties}><div className="shot" ref={box}><Pic src={p.photo ?? p.photos[0]} name={p.name} /></div><div><Link to={`/shop/${slug}/t/${p.id}`}>{p.name}</Link><Price p={p} /></div>{p.has ? <Stepper p={p} from={() => box.current} /> : <small>Qolmagan</small>}</article>
 }
 export const Grid = ({ list }: { list: ShopItem[] }) => <div className="grid seen">{list.map((p, i) => <Card key={p.id} p={p} i={i} />)}</div>
 export function Shelf({ title, list, to, tone }: { title: string; list: ShopItem[]; to?: string; tone?: 'deal' | 'soft' }) {

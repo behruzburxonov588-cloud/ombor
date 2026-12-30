@@ -5,7 +5,7 @@ import { useWebState } from '../online/notify'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { api, errText } from '../lib/api'
 import type { Contact, Product } from '../lib/types'
-import { barcodeSvg, ean13Check, internalCode, isEan13 } from '../lib/barcode'
+import { ean13Check, internalCode, isEan13 } from '../lib/barcode'
 import { stockState } from './Stock'
 import { Sheet } from '../components/Sheet'
 import { money, parseMoney, parseNum, qty, UNITS, unitLabel } from '../lib/format'
@@ -18,6 +18,7 @@ import { Icon } from '../components/Icon'
 import { ask } from '../components/Ask'
 import { Thumb } from '../components/Thumb'
 import { ProductsHeader } from '../components/ProductsTabs'
+import { Opt, Opts } from '../components/Opt'
 import { PhotoPicker } from '../components/PhotoPicker'
 import { useToast } from '../components/Toast'
 import { ProductHistory } from '../components/ProductHistory'
@@ -105,7 +106,7 @@ export function Products() {
         {owner && <button className="btn sec pr-ar" aria-label="Arxiv" title="Arxivdagi tovarlar" onClick={() => setArch(true)}><Icon name="folder" size={18} /><span>Arxiv</span></button>}
       </div>
       {items.length > 0 && (
-        <div className={'cat-row' + (usedCats.length ? '' : ' only-sm')} role="tablist" aria-label="Kategoriyalar">
+        <div className={'cat-row' + (usedCats.length ? '' : ' only-sm')} role="tablist" aria-label="Tovar turlari">
           <button className={'chip' + (!cat ? ' on' : '')} role="tab" aria-selected={!cat} onClick={() => setCat('')}>Hammasi <small className="num">{items.length}</small></button>
           {/* Telefonda filtrlar shu qatorda turadi, tovarlar yuqoriroq ko'rinsin */}
           <button className={'chip only-sm' + (onlyLow ? ' on' : '')} onClick={() => setOnlyLow(!onlyLow)} aria-pressed={onlyLow}>Kam qolgan{low ? ` (${low})` : ''}</button>
@@ -118,9 +119,9 @@ export function Products() {
         {view === 'card' && <button className="btn sec" aria-pressed={pick} onClick={() => { setPick(!pick); setSel(new Set()) }}>{pick ? 'Bekor' : 'Tanlash'}</button>}
         <div className="seg2 only-lg" role="group" aria-label="Ko'rinish">{(['card', 'table'] as const).map((v) => <button key={v} className={view === v ? 'on' : ''} aria-pressed={view === v} aria-label={v === 'card' ? 'Kartochkalar' : 'Jadval'} title={v === 'card' ? 'Kartochkalar' : 'Jadval'} onClick={() => { setView(v); localStorage.setItem('ombor-prod-view', v) }}><Icon name={v === 'card' ? 'grid' : 'list'} size={18} /></button>)}</div></div>
       {sel.size > 0 && <div className="blk" role="region" aria-label="Tanlangan tovarlar"><b className="num">{sel.size} ta tanlandi</b><button className="btn sec" onClick={() => nav('/mahsulotlar/etiketka', { state: { labels: Object.fromEntries([...sel].map((id) => [id, 1])) } })}><Icon name="tag" size={18} />Etiketka</button>
-        {owner && web && <button className="btn sec" disabled={bBusy} onClick={toWeb}><Icon name="globe" size={18} />Internetga qo'yish</button>}{owner && <><button className="btn sec" disabled={bBusy} onClick={() => setBulk(true)}><Icon name="folder" size={18} />Kategoriya</button><button className="btn sec" disabled={bBusy} onClick={async () => await ask({ title: `${sel.size} ta tovar arxivga olinsinmi?`, text: "Kassada va ro'yxatda ko'rinmaydi. Eski cheklar va hisobotlarda qoladi, istalgan payt arxivdan qaytarasiz.", ok: 'Arxivga olish', danger: true }) && each((id) => api.archiveProduct(shop.id, id), 'arxivga olindi')}><Icon name="folder" size={18} />Arxivga</button></>}
+        {owner && web && <button className="btn sec" disabled={bBusy} onClick={toWeb}><Icon name="globe" size={18} />Internetga qo'yish</button>}{owner && <><button className="btn sec" disabled={bBusy} onClick={() => setBulk(true)}><Icon name="folder" size={18} />Turini belgilash</button><button className="btn sec" disabled={bBusy} onClick={async () => await ask({ title: `${sel.size} ta tovar arxivga olinsinmi?`, text: "Kassada va ro'yxatda ko'rinmaydi. Eski cheklar va hisobotlarda qoladi, istalgan payt arxivdan qaytarasiz.", ok: 'Arxivga olish', danger: true }) && each((id) => api.archiveProduct(shop.id, id), 'arxivga olindi')}><Icon name="folder" size={18} />Arxivga</button></>}
         <button className="qb" aria-label="Tanlashni bekor qilish" onClick={() => setSel(new Set())}><Icon name="x" size={16} /></button></div>}
-      {bulk && <Sheet title="Kategoriyaga o'tkazish" sub={`${sel.size} ta tovar`} onClose={() => setBulk(false)}><div className="row" style={{ gap: 8 }}>{kind.cats.map((c) => <button key={c.id} className="chip" disabled={bBusy} onClick={() => each((id) => api.saveProduct(shop.id, { id, category: c.id }), c.label)}>{c.label}</button>)}{!kind.cats.length && <p className="muted">Avval Kategoriyalar bo'limida kategoriya oching.</p>}</div></Sheet>}
+      {bulk && <Sheet title="Turini belgilash" sub={`${sel.size} ta tovar`} onClose={() => setBulk(false)}><div className="row" style={{ gap: 8 }}>{kind.cats.map((c) => <button key={c.id} className="chip" disabled={bBusy} onClick={() => each((id) => api.saveProduct(shop.id, { id, category: c.id }), c.label)}>{c.label}</button>)}{!kind.cats.length && <p className="muted">Avval «Tovar turlari» bo'limida tur qo'shing.</p>}</div></Sheet>}
       {view === 'card' && shown.length > 0 ? <div className="pr-g">{rows.map((p) => { const [t, s] = stockState(p); return (
         <article key={p.id} className={'card pr-c' + (sel.has(p.id) ? ' sel' : '')}>
           {pick && <input type="checkbox" aria-label={p.name + ' tanlash'} checked={sel.has(p.id)} onChange={() => flip(p.id)} />}
@@ -186,7 +187,7 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
   const { shop, can, branches } = useShop(), buy = can('buy')
   const kind = useKind()
   const isNew = !p.id
-  const [more, setMore] = useState(() => { try { return !!localStorage.getItem('ombor-tovar-kop') } catch { return false } }), [also, setAlso] = useState<string[]>([]), others = branches.filter((b) => b.shop.id !== shop.id && canDo(b, 'price'))
+  const [volId, setVolId] = useState(''), [badExp, setBadExp] = useState(false), [also, setAlso] = useState<string[]>([]), others = branches.filter((b) => b.shop.id !== shop.id && canDo(b, 'price'))
   const [tab, setTab] = useState<'edit' | 'web' | 'history'>(owner ? 'edit' : 'history')
   const toast = useToast()
   const cat0 = p.category ?? (p.id ? '' : kind.cats[0]?.id ?? '')
@@ -216,6 +217,7 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
   const set = (k: string, v: string | null) => setF({ ...f, [k]: v })
   const info = catInfo(kind, f.category)
   const profit = somSell - somBuy
+  const extra = info.fields.filter((x) => fieldOn(x, f.attrs)), vol = kind.sizes.find((x) => x.id === volId) ?? kind.sizes.find((x) => x.list.includes(f.size ?? '')) ?? kind.sizes[0]
 
   async function save() {
     if (!f.name.trim()) return toast('Nomini kiriting', 'err')
@@ -224,7 +226,7 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
     if (badTxt) return toast("Shtrix-kodda faqat raqam va lotin harflari bo'lsin", 'err')
     if (badEan && code !== p.barcode) return toast("13 xonali kod xato: oxirgi raqami to'g'ri kelmayapti", 'err')
     if (usd && !rate) return toast("Avval Sozlamalarda dollar kursini kiriting", 'err')
-    if (kind.expiry && f.exp === BAD_DATE) return setMore(true), toast("Yaroqlilik muddatini to'liq yozing, masalan 31.12.2027", 'err')
+    if (kind.expiry && f.exp === BAD_DATE) return setBadExp(true), toast("Yaroqlilik muddatini to'liq yozing, masalan 31.12.2027", 'err')
     if (!(somSell > 0)) return toast('Sotuv narxini yozing', 'err')
     const isNum = (v: string) => !v.trim() || /^\d+([.,]\d+)?$/.test(v.replace(/\s/g, ''))
     if ((f.stockTxt !== qty(p.stock) && !isNum(f.stockTxt)) || (f.minTxt !== qty(p.min_stock) && !isNum(f.minTxt))) return toast("Qoldiqni musbat son bilan yozing, masalan 12 yoki 2,5", 'err')
@@ -250,55 +252,47 @@ function EditDrawer({ p, all, owner, onClose, onSaved }: { p: Product; all: Prod
   return (
     <div className="overlay" onClick={onClose}>
       <div className="drawer" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Mahsulotni tahrirlash">
-        <div className="row" style={{ justifyContent: 'space-between', alignItems: 'center' }}><h2>{isNew ? 'Yangi mahsulot' : p.name}</h2><button className="qb" aria-label="Yopish" onClick={onClose}><Icon name="x" size={16} /></button></div>
-        {!isNew && <div className="muted num">Hozirgi qoldiq: <b style={{ color: 'var(--ink)' }}>{qty(p.stock, p.unit)}</b>{!!p.reserved && `, shundan ${qty(p.reserved, p.unit)} onlayn buyurtmaga band`}</div>}
+        <div className="row ed-h"><div><h2>{isNew ? 'Yangi mahsulot' : p.name}</h2>{!isNew && <small className="muted num">Omborda <b>{qty(p.stock, p.unit)}</b>{!!p.reserved && `, ${qty(p.reserved, p.unit)} onlayn buyurtmaga band`}</small>}</div><button className="qb" aria-label="Yopish" onClick={onClose}><Icon name="x" size={16} /></button></div>
         {owner && !isNew && <nav className="tabs" aria-label="Mahsulot bo'limlari"><button className={tab === 'edit' ? 'on' : ''} onClick={() => setTab('edit')}>Tahrirlash</button><button className={tab === 'web' ? 'on' : ''} onClick={() => setTab('web')}>Onlayn</button><button className={tab === 'history' ? 'on' : ''} onClick={() => setTab('history')}>Tarix</button></nav>}
         {tab === 'web' ? <WebItemTab p={p} onSaved={onSaved} /> : tab === 'history' ? <ProductHistory shopId={shop.id} p={p} showBuy={can('buy')} /> : <>
-        <h3 className="pf-h">Asosiy</h3>
-        <div className="row" style={{ alignItems: 'center', flexWrap: 'nowrap' }}>
-          <PhotoPicker url={f.photo_url} name={f.name} onChange={(u) => set('photo_url', u)} />
-          <label className="lb" style={{ flex: 1 }}>Nomi<input className="fld" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={'Masalan: ' + info.example} /></label>
+        <div className="ed-t">
+          <PhotoPicker compact size={84} url={f.photo_url} name={f.name} onChange={(u) => set('photo_url', u)} />
+          <div><label className="lb">Nomi<input className="fld" value={f.name} onChange={(e) => set('name', e.target.value)} placeholder={'Masalan: ' + info.example} /></label>
+          {canFind(f.barcode) && !f.photo_url && <button type="button" className="ed-s" disabled={seek} onClick={seekPhoto}><Icon name="search" size={16} />{seek ? 'Qidirilmoqda…' : 'Rasmini internetdan topish'}</button>}</div>
         </div>
-        {canFind(f.barcode) && !f.photo_url && <button type="button" className="btn sec" disabled={seek} onClick={seekPhoto}><Icon name="image" size={18} />{seek ? 'Qidirilmoqda…' : "Rasmini shtrix-kod bo'yicha topish"}</button>}
-        <div className="grid2">
+        <div className="grid2 ed-g">
           {kind.cats.length > 0 && (
-          <div className="lb">Kategoriya<Picker value={f.category ?? ''} title="Kategoriya" onChange={(v) => { const ci = catInfo(kind, v); setF({ ...f, category: v, unit: isNew ? ci.unit : f.unit }) }} options={kind.cats.map((c) => ({ value: c.id, label: c.label }))} /></div>
+          <div className="lb">Turi<Picker value={f.category ?? ''} title="Tovar turi" onChange={(v) => { const ci = catInfo(kind, v); setF({ ...f, category: v, unit: isNew ? ci.unit : f.unit }) }} options={kind.cats.map((c) => ({ value: c.id, label: c.label }))} /></div>
         )}
-          <div className="lb">Birlik<Picker value={f.unit} title="Birlik" onChange={(v) => set('unit', v)} options={UNITS.filter((u) => kind.units.includes(u.id) || u.id === f.unit).map((u) => ({ value: u.id, label: u.label }))} /></div>
-          <div className="lb">Shtrix-kod<span className="bc-r"><input className="fld num" data-scan="1" aria-label="Shtrix-kod" aria-invalid={!!twin || badEan || badTxt} value={f.barcode ?? ''} placeholder="Skanerlang yoki yozing" onChange={(e) => set('barcode', e.target.value)} />{!code && <button type="button" className="btn sec" onClick={() => set('barcode', internalCode(new Set(all.map((x) => x.barcode ?? ''))))}><Icon name="barcode" size={18} />Yaratish</button>}</span></div>
-          {code && <div className="span2 bc-p">{twin ? <span className="bad">Bu kod "{twin.name}" da bor. Boshqasini yozing.</span> : badTxt ? <span className="bad">Faqat raqam va lotin harflari bo'lsin.</span> : <><i dangerouslySetInnerHTML={{ __html: barcodeSvg(code, 36) }} /><small className="num">{code}, {isEan13(code) ? 'EAN-13' : 'CODE128'}</small>{badEan && <span className="bad">13 xonali kodning oxirgi raqami {ean13Check(code.slice(0, 12))} bo'lishi kerak. Qayta skanerlang.</span>}</>}</div>}
+          <div className="lb">Qanday sotiladi<Picker value={f.unit} title="Qanday sotiladi" onChange={(v) => set('unit', v)} options={UNITS.filter((u) => kind.units.includes(u.id) || u.id === f.unit).map((u) => ({ value: u.id, label: u.label }))} /></div>
+          <div className={'lb' + (code ? '' : ' span2')}>Shtrix-kod<span className="bc-r"><input className="fld num" data-scan="1" aria-label="Shtrix-kod" aria-invalid={!!twin || badEan || badTxt} value={f.barcode ?? ''} placeholder="Skanerlang yoki yozing" onChange={(e) => set('barcode', e.target.value)} />{!code && <button type="button" className="btn sec" onClick={() => set('barcode', internalCode(new Set(all.map((x) => x.barcode ?? ''))))}><Icon name="barcode" size={18} />Yaratish</button>}</span></div>
+          <label className={'lb' + (code ? '' : ' span2')}>Omborda bor, {unitLabel(f.unit)}<input className="fld num" inputMode="decimal" value={f.stockTxt} onChange={(e) => set('stockTxt', e.target.value)} /></label>
+          {code && (twin || badTxt || badEan) && <div className="span2 bc-p"><span className="bad">{twin ? `Bu kod "${twin.name}" da bor. Boshqasini yozing.` : badTxt ? "Faqat raqam va lotin harflari bo'lsin." : `Kod xato o'qilgan: oxirgi raqami ${ean13Check(code.slice(0, 12))} bo'lishi kerak. Qayta skanerlang.`}</span></div>}
           {buy && <><label className="lb">Kirim narxi<MoneyInput ariaLabel="Kirim narxi" value={f.buy} onChange={(v) => set('buy', v)} cur={f.cur} onCur={setCur} usd={canUsd} rate={rate} /></label></>}
           <label className="lb">Sotuv narxi{f.unit !== 'dona' ? `, 1 ${unitLabel(f.unit)}` : ''}<MoneyInput ariaLabel="Sotuv narxi" value={f.sell} onChange={(v) => set('sell', v)} cur={f.cur} onCur={setCur} usd={canUsd} rate={rate} sell /></label>
           {usd && <div className="span2 muted num" style={{ fontSize: 13 }}>{rate ? <>Kurs 1 $ = {money(rate)} so'm. Kassada narxi: <b style={{ color: 'var(--ink)' }}>{money(somSell)} so'm</b></> : "Dollar kursi kiritilmagan: Sozlamalar → Do'kon"}</div>}
-          {buy && somSell > 0 && <div className={'pf-gain span2 num' + (profit < 0 ? ' bad' : '')}><Icon name={profit < 0 ? 'down' : 'up'} size={18} /><span>1 {unitLabel(f.unit)} dan foyda</span><b>{profit < 0 ? '−' : ''}{money(Math.abs(profit))} so'm{somBuy > 0 ? `, ${Math.round(profit / somBuy * 100)}%` : ''}</b></div>}
-          <label className="lb">Qoldiq<input className="fld num" inputMode="decimal" value={f.stockTxt} onChange={(e) => set('stockTxt', e.target.value)} /></label>
+          {buy && somSell > 0 && <div key={Math.round(profit)} className={'pf-gain span2 num' + (profit < 0 ? ' bad' : '')}><Icon name={profit < 0 ? 'down' : 'up'} size={18} /><span>1 {unitLabel(f.unit)} dan foyda</span><b>{profit < 0 ? '−' : ''}{money(Math.abs(profit))} so'm{somBuy > 0 ? `, ${Math.round(profit / somBuy * 100)}%` : ''}</b></div>}
           {!kind.pack && (info.variants || f.size) && <label className="lb">{kind.variant}<input className="fld" list="sz-list" value={f.size ?? ''} onChange={(e) => set('size', kind.variant === "O'lcham" ? e.target.value.toUpperCase() : e.target.value)} placeholder={'masalan: ' + (kind.sizes[0]?.list[3] ?? '')} /><datalist id="sz-list">{kind.sizes.flatMap((x) => x.list).filter((v, i, a) => a.indexOf(v) === i).map((z) => <option key={z} value={z} />)}</datalist></label>}
           {(kind.colors || f.color) && <label className="lb">Rang<input className="fld" value={f.color ?? ''} onChange={(e) => set('color', e.target.value)} placeholder="masalan: oq" /></label>}
           {isNew && others.length > 0 && <div className="lb span2">Yana qaysi filiallarda bo'lsin<div className="seg-chips tm-c">{others.map((b) => { const y = also.includes(b.shop.id); return <button type="button" key={b.shop.id} className={'chip' + (y ? ' on' : '')} aria-pressed={y} onClick={() => setAlso(y ? also.filter((x) => x !== b.shop.id) : [...also, b.shop.id])}>{y && <Icon name="check" size={15} />}{b.shop.name}</button> })}</div><small className="muted">Bu yerdagi son faqat {shop.name} omboriga yoziladi. Boshqa filialda tovar 0 dona bo'lib ochiladi.</small></div>}
         </div>
-        <button type="button" className={'pf-more' + (more ? ' on' : '')} aria-expanded={more} onClick={(e) => { const el = e.currentTarget; if (!more) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60); setMore(!more); try { localStorage.setItem('ombor-tovar-kop', more ? '' : '1') } catch { /* */ } }}><span><b>Qo'shimcha</b><small>{['ulgurji narx', 'yetkazib beruvchi', 'eng kam qoldiq', kind.expiry && 'muddati', kind.pack && 'hajmi', 'izoh'].filter(Boolean).join(', ')}</small></span><Icon name="chev" size={20} /></button>
-        {more && <div className="pf-x2"><div className="grid2">
-          <label className="lb">Ulgurji narx, so'm<input className="fld num" inputMode="numeric" placeholder="Shart emas" value={whTxt} onChange={(e) => setWhTxt(e.target.value.replace(/\D/g, '') ? money(parseMoney(e.target.value)) : '')} /></label>
-          <div className="lb">Yetkazib beruvchi<Picker value={supId} title="Yetkazib beruvchi" onChange={setSupId} options={[{ value: '', label: 'Tanlanmagan', tone: 'muted' }, ...sups.map((x) => ({ value: x.id, label: x.name }))]} /></div>
-          <label className="lb">Eng kam qoldiq<input className="fld num" inputMode="decimal" value={f.minTxt} onChange={(e) => set('minTxt', e.target.value)} /></label>
-          {kind.pack && <div className="lb span2"><span>Hajmi yoki og'irligi <span className="muted" style={{ fontWeight: 500 }}>(idishda yozilgani: 1,5 l, 500 g)</span></span><span className="vol-c">{[...new Set([...(kind.sizes.find((x) => x.list.includes(f.size ?? '')) ?? kind.sizes[f.unit === 'kg' || info.unit === 'kg' ? 1 : 0]).list])].map((z) => <button type="button" key={z} className={f.size === z ? 'on' : ''} aria-pressed={f.size === z} onClick={() => setF({ ...f, size: f.size === z ? null : z, unit: f.size !== z && ['litr', 'kg', 'gramm'].includes(f.unit) ? 'dona' : f.unit })}>{f.size === z && <Icon name="check" size={16} stroke={3} />}{z}</button>)}<input className="fld" aria-label="Boshqa hajm" placeholder="Boshqa: 0,75 l" value={kind.sizes.some((x) => x.list.includes(f.size ?? '')) ? '' : f.size ?? ''} onChange={(e) => set('size', e.target.value)} onBlur={() => f.size && set('size', packSize(f.size))} /></span>
-            {['litr', 'kg'].includes(f.unit) && <small className="muted">Birlik "{unitLabel(f.unit)}": o'lchab, bo'lib sotiladi. Idishda sotilsa, hajmini tanlang.</small>}</div>}
-        </div>
-        {(info.fields.length > 0 || kind.expiry) && (
-          <div className="xf" style={{ gridTemplateColumns: '1fr 1fr' }}>
-            {info.fields.filter((fl) => fieldOn(fl, f.attrs)).map((fl) => (
+        <Opts t="Kerak bo'lsa qo'shing">
+          {kind.pack && (!!f.size || !['kg', 'gramm'].includes(f.unit)) && <Opt ic="box" t="Idish hajmi" s="Bitta idishda qancha bor?" v={f.size}>
+            <div className="vol-h"><div className="vol-t" role="tablist" aria-label="O'lchov">{kind.sizes.map((x) => <button type="button" key={x.id} role="tab" aria-selected={vol.id === x.id} className={vol.id === x.id ? 'on' : ''} onClick={() => setVolId(x.id)}>{x.label}</button>)}</div><input className="fld" aria-label="Boshqa hajm" placeholder="Boshqa hajm" value={kind.sizes.some((x) => x.list.includes(f.size ?? '')) ? '' : f.size ?? ''} onChange={(e) => set('size', e.target.value)} onBlur={() => f.size && set('size', packSize(f.size, vol.id))} /></div>
+            <span className="vol-c">{vol.list.map((z) => <button type="button" key={z} className={f.size === z ? 'on' : ''} aria-pressed={f.size === z} onClick={() => setF({ ...f, size: f.size === z ? null : z, unit: f.size !== z && ['litr', 'kg', 'gramm'].includes(f.unit) ? 'dona' : f.unit })}>{f.size === z && <Icon name="check" size={16} stroke={3} />}{z}</button>)}</span>
+            {f.unit === 'litr' && <small className="muted">Hajmini tanlasangiz, tovar litrlab emas, donalab sotiladi.</small>}</Opt>}
+          {extra.length > 0 && <Opt ic="list" t={extra.map((x, i) => i ? x.label.toLowerCase().replace('imei', 'IMEI') : x.label).join(', ')} v={extra.map((x) => f.attrs[x.key]).filter(Boolean).join(', ')}><div className="xf" style={{ gridTemplateColumns: '1fr 1fr' }}>{extra.map((fl) => (
               <div className="lb" key={fl.key}><span>{fl.label}{fl.suffix ? <span className="muted" style={{ fontWeight: 500 }}> ({fl.suffix})</span> : null}</span>
                 {fl.opts
                   ? <Chips ariaLabel={fl.label} value={f.attrs[fl.key] ?? ''} onChange={(v) => setF({ ...f, attrs: { ...f.attrs, [fl.key]: f.attrs[fl.key] === v ? '' : v } })} options={fl.opts.map((o) => ({ value: o, label: o }))} />
                   : <input className={'fld' + (fl.num ? ' num' : '')} value={f.attrs[fl.key] ?? ''} placeholder={fl.ph} aria-label={fl.label} onChange={(e) => setF({ ...f, attrs: { ...f.attrs, [fl.key]: e.target.value } })} />}
-              </div>
-            ))}
-            {kind.expiry && <label className="lb">Yaroqlilik muddati<DateField label="Yaroqlilik muddati" value={f.exp} onChange={(v) => set('exp', v)} /></label>}
-          </div>
-        )}
-        <label className="lb">Izoh<textarea className="fld" rows={2} maxLength={300} value={f.attrs.izoh ?? ''} placeholder="Faqat o'zingiz ko'rasiz" onChange={(e) => setF({ ...f, attrs: { ...f.attrs, izoh: e.target.value } })} /></label>
-        {!isNew && <button type="button" className="btn ghost" onClick={() => setTab('web')}><Icon name="globe" size={18} />Onlayn do'kon sozlamasi</button>}
-        </div>}
+              </div>))}</div></Opt>}
+          {kind.expiry && <Opt ic="calendar" t="Muddati" s="Qachon tugaydi? Yaqinlashsa, dastur eslatadi" show={badExp} v={/^\d{4}-/.test(f.exp) ? f.exp.split('-').reverse().join('.') : ''}><DateField label="Yaroqlilik muddati" value={f.exp} onChange={(v) => { setBadExp(false); set('exp', v) }} /></Opt>}
+          <Opt ic="bell" t="Kam qolsa" s="Shuncha qolganda dastur sizga aytadi" v={parseNum(f.minTxt) > 0 ? `${f.minTxt} ${unitLabel(f.unit)}` : ''}><label className="lb">Nechta qolganda eslatsin, {unitLabel(f.unit)}<input className="fld num" inputMode="decimal" value={f.minTxt} onFocus={(e) => e.target.select()} onChange={(e) => set('minTxt', e.target.value)} /></label></Opt>
+          <Opt ic="truck" t="Kimdan olasiz" s="Tovarni olib keladigan odam yoki firma" v={sups.find((x) => x.id === supId)?.name}><Picker value={supId} title="Kimdan olasiz" ariaLabel="Kimdan olasiz" onChange={setSupId} options={[{ value: '', label: 'Tanlanmagan', tone: 'muted' }, ...sups.map((x) => ({ value: x.id, label: x.name }))]} />{!sups.length && <small className="muted">Hali hech kim yozilmagan. «Ombor → Yana → Yetkazib beruvchilar» da qo'shasiz.</small>}</Opt>
+          <Opt ic="tag" t="Ko'p olganga arzon" s="Kassada bir bosishda shu narxga o'tadi" v={whTxt && whTxt + " so'm"}><label className="lb">1 {unitLabel(f.unit)} uchun, so'm<input className="fld num" inputMode="numeric" placeholder={money(somSell)} value={whTxt} onChange={(e) => setWhTxt(e.target.value.replace(/\D/g, '') ? money(parseMoney(e.target.value)) : '')} /></label></Opt>
+          <Opt ic="edit" t="Izoh" s="Faqat o'zingiz ko'rasiz" v={f.attrs.izoh}><textarea className="fld" rows={2} maxLength={300} aria-label="Izoh" value={f.attrs.izoh ?? ''} onChange={(e) => setF({ ...f, attrs: { ...f.attrs, izoh: e.target.value } })} /></Opt>
+        </Opts>
         <div className="row pf-f">
           {!isNew && <button className="btn danger" onClick={archive}><Icon name="folder" size={18} />Arxivga</button>}
           {!isNew && <Link className="btn sec" to="/mahsulotlar/etiketka" state={{ labels: { [p.id]: 1 } }}><Icon name="tag" size={18} />Etiketka</Link>}

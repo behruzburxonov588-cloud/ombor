@@ -463,3 +463,40 @@ body:has(.pr-pill) .toasts { top: 74px } @media (max-width: 860px) { .toasts { t
 [data-theme="tun"] :is(.mn-g > a, .mg-l > a, .mn-me, .hm-r) { color: var(--ink) }
 /* Kassada savat eni bir xil turadi, ortgan joy tovarlarga beriladi */
 @media (min-width: 1100px) { .cols:has(> .col-main > .tiles) > .col-main { flex: 1 1 0 } .cols:has(> .col-main > .tiles) > :last-child { flex: 0 0 430px } }
+
+/* Qarzlar: bitta asosiy raqam, ikkita tugma */
+.dbt-now { display: flex; align-items: center; gap: 18px 28px; flex-wrap: wrap; padding: 20px 22px; margin: 0 0 16px } .dn-sum { flex: 1 1 260px; min-width: 0 } .dn-sum small { font-size: 14px; color: var(--muted) } .dn-sum > b { display: block; font-size: clamp(30px, 3.2vw, 40px); line-height: 1.12; letter-spacing: -.03em; font-weight: 750 } .dn-sum > b span { font-size: .45em; letter-spacing: 0; font-weight: 600; color: var(--muted) } .dn-sum p { margin: 4px 0 0; font-size: 14px; color: var(--ink2) } .dn-sum em { font-style: normal; font-weight: 600; color: var(--teal-d); margin-left: 12px }
+.dn-due { display: flex; gap: 10px } .dn-due button { min-width: 140px; min-height: 60px; padding: 8px 16px; border: 0; border-radius: 14px; font: inherit; text-align: left; cursor: pointer; transition: scale .12s } .dn-due button:active { scale: .97 } .dn-due small { display: block; font-size: 13px } .dn-due b { font-size: 18px } .dn-due .bad { background: var(--red-l); color: var(--red) } .dn-due .warn { background: var(--gold-l); color: var(--gold-d) }
+.dn-do { display: flex; gap: 10px } .dn-do .btn { min-height: 50px; padding: 0 22px }
+@media (max-width: 640px) { .dbt-now { padding: 16px; gap: 14px } .dn-sum { flex-basis: 100% } .dn-due, .dn-do { width: 100% } .dn-due button, .dn-do .btn { flex: 1; min-width: 0; padding-left: 12px; padding-right: 12px } }
+
+/* ---------- Jonli harakat: bosilganda, tanlanganda, almashganda ---------- */
+/* Tanlangan bo'lim foni yoniga sirg'alib o'tadi */
+@supports (anchor-scope: --tb) { .tabs { anchor-scope: --tb; position: relative; isolation: isolate } .tabs > .on { anchor-name: --tb; background: none !important; box-shadow: none !important } .tabs:has(> .on)::before { content: ''; position: absolute; z-index: -1; position-anchor: --tb; left: anchor(left); right: anchor(right); top: anchor(top); bottom: anchor(bottom); border-radius: 8px; background: var(--card); box-shadow: 0 1px 3px rgba(16,24,40,.12); transition: left .28s var(--ease), right .28s var(--ease) } [data-theme="tun"] .tabs:has(> .on)::before { background: #26314A } }
+/* Yoqib-o'chirish tugmasi: doira cho'zilib suriladi */
+.sw i::after { transition: transform .26s cubic-bezier(.3,1.5,.5,1), width .16s } .sw input:active:not(:disabled) + i::after { width: 22px } .sw input:checked:active:not(:disabled) + i::after { transform: translateX(14px) }
+.chip { transition: background-color .18s, border-color .18s, color .18s, transform .12s } .chip.on { animation: chipon .26s cubic-bezier(.3,1.5,.5,1) } @keyframes chipon { from { transform: scale(.94) } }
+/* Menyu: guruhlar ketma-ket chiqadi, ustiga borilganda belgi jonlanadi */
+.mg section { animation: pkIn .32s var(--ease) backwards } .mg section:nth-child(2) { animation-delay: .05s } .mg section:nth-child(3) { animation-delay: .1s } .mg section:nth-child(n+4) { animation-delay: .15s }
+.mg-l > * > i svg, .on-lnk a > i svg, .opt-h > i svg { transition: transform .28s cubic-bezier(.3,1.6,.5,1) } .mg-l > * > svg { transition: translate .2s var(--ease) } .mg-l > :active { background: var(--blue-ll) }
+@media (hover: hover) { .mg-l > :hover > i svg, .on-lnk a:hover > i svg, .opt-h:hover > i svg { transform: scale(1.16) rotate(-6deg) } .mg-l > :hover > svg { translate: 3px 0 } .rail .nav5 a:hover .nv-i svg, .rl-q a:hover svg { transform: scale(1.12) } } .rail .nv-i svg, .rl-q svg { transition: transform .24s cubic-bezier(.3,1.6,.5,1) }
+/* Qarz kartalari va foiz chizig'i */
+.dbt-grid > * { animation: pkIn .3s var(--ease) backwards } .dbt-grid > :nth-child(2) { animation-delay: .04s } .dbt-grid > :nth-child(3) { animation-delay: .08s } .dbt-grid > :nth-child(n+4) { animation-delay: .12s } .dbt-bar2 i { transform-origin: left; animation: grx .6s .1s var(--ease) backwards }
+.dn-due .bad { animation: qpop .4s .15s cubic-bezier(.3,1.4,.5,1) backwards } .fld { transition: border-color .16s, box-shadow .16s } .rp-nav { margin-top: -8px }
+@media (prefers-reduced-motion: reduce) { .tabs::before, .sw i::after, .chip { transition: none !important } .mg section, .dbt-grid > *, .chip.on, .dn-due .bad, .on-c > *, .on-gg > * { animation: none !important } }
+
+/* ---------- Mayda kamchiliklar ---------- */
+.rp-nav { flex: none } .nw { white-space: nowrap } .sn-more i { font-style: normal } .sn-sm { display: none }
+.ph-pk { display: flex; flex-direction: column; align-items: center; gap: 6px } .s2-row .ph-pk { flex-direction: row; gap: 14px }
+.tile .nm, .on-go b, .cg-c b, .pr-c b { text-wrap: balance } .card:has(> div > .ac-d:first-child) { overflow: clip } .dbt-n small { white-space: nowrap }
+.tabs:has(> .on)::before { transition: left .28s var(--ease), right .28s var(--ease), top .28s var(--ease), bottom .28s var(--ease) !important }
+@media (max-width: 640px) { .ch-x .x2 { visibility: hidden } .ch-x span { overflow: visible } .sn-lg { display: none } .sn-sm { display: inline } .rp-nav > a { padding-left: 7px !important; padding-right: 7px !important } }
+@media (max-width: 640px) { .toolbar:has(> .rc-day) { grid-template-columns: auto auto minmax(0, 1fr) !important } .toolbar:has(> .rc-day) > .grow { grid-column: 1 / -1 !important } .toolbar:has(> .rc-day) > .rc-day { grid-column: auto !important } .toolbar:has(> .rc-day) > .rc-day * { max-width: 100% } }
+.pk-pop { scroll-margin: 90px 0 }
+/* Tovar oynasi: hammasi bir ko'rinishda sig'sin */
+.ed-h { justify-content: space-between; align-items: center; flex-wrap: nowrap } .ed-h h2 { overflow-wrap: anywhere } .ed-h small { font-size: 14px } .ed-h small b { color: var(--ink) }
+.ed-t { display: flex; align-items: center; gap: 14px } .ed-t > div:last-child { flex: 1; min-width: 0; display: grid; gap: 4px } .ed-s { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 2px; border: 0; background: none; color: var(--blue); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer } [data-theme="tun"] .ed-s { color: #B4AFFF } .ed-s:disabled { opacity: .6 } .ed-s:disabled svg { animation: ed-w 1s ease-in-out infinite alternate } @keyframes ed-w { to { transform: translateX(5px) rotate(14deg) } }
+.pf-gain { animation: ed-g .32s var(--ease) } @keyframes ed-g { from { opacity: .3; transform: scale(.975) } }
+.drawer > * { animation: ed-in .36s var(--ease) backwards } .drawer > :nth-child(2) { animation-delay: .03s } .drawer > :nth-child(3) { animation-delay: .06s } .drawer > :nth-child(4) { animation-delay: .09s } .drawer > :nth-child(n+5) { animation-delay: .12s } @keyframes ed-in { from { opacity: 0; transform: translateY(10px) } }
+@media (max-width: 860px) { .drawer { padding: 16px; gap: 13px } } @media (min-width: 340px) and (max-width: 860px) { .drawer .ed-g { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 11px 10px } .ed-g > .span2 { grid-column: 1 / -1 !important } .ed-g .fld { padding-left: 12px; padding-right: 10px } }
+@media (prefers-reduced-motion: reduce) { .drawer > *, .pf-gain, .ed-s svg { animation: none !important } }

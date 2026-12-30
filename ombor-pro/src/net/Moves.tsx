@@ -32,7 +32,7 @@ function printMove(m: Move) {
     '<div class="rc-items">', it, '</div>', m.note ? rr('Izoh', m.note) : '', '<div style="margin-top:6mm">', rr('Topshirdi', '____________'), '</div><div style="margin-top:5mm">', rr('Qabul qildi', '____________'), '</div>'].join(''), `O'tkazma ${num(m)}`)
 }
 const pdfMove = (m: Move) => downloadPdf(`otkazma-${m.number ?? 'yangi'}.pdf`, { title: `O'tkazma ${num(m)}`, sub: `Qayerdan: ${m.from_name}. Qayerga: ${m.to_name}. ${MOVE[m.status][0]}`,
-  stats: [["Jo'natildi", m.sent_at ? when(m.sent_at) : '-'], ["Jo'natgan", m.sent_name ?? '-'], ['Qabul qilindi', m.received_at ? when(m.received_at) : '-'], ['Qabul qilgan', m.received_name ?? '-'], ...(m.total != null ? [['Jami, tannarxda', money(m.total) + " so'm"] as [string, string]] : []), ...(m.note ? [['Izoh', m.note] as [string, string]] : [])],
+  stats: [["Jo'natildi", m.sent_at ? when(m.sent_at) : '-'], ["Jo'natgan", m.sent_name ?? '-'], ['Qabul qilindi', m.received_at ? when(m.received_at) : '-'], ['Qabul qilgan', m.received_name ?? '-'], ...(m.total != null ? [['Jami, kelish narxida', money(m.total) + " so'm"] as [string, string]] : []), ...(m.note ? [['Izoh', m.note] as [string, string]] : [])],
   tables: [{ title: 'Tovarlar', head: ['Tovar', "Jo'natildi", 'Olindi', 'Buzilgan', 'Kelmagan'], w: [5, 2, 2, 2, 2], rows: m.items.map((i) => [i.name, qty(i.qty, i.unit), qty(i.got, i.unit), qty(i.damaged, i.unit), qty(i.missing, i.unit)]) }] })
 
 export function Moves() {
@@ -51,7 +51,7 @@ export function Moves() {
   const show = (id: string | null) => setSp(id ? { id } : {}, { replace: true })
   return (
     <>
-      <PageHead title="Filiallararo o'tkazma" back="/menyu" sub="Tovar yo'lda bo'lsa ham hisobdan chiqib ketmaydi">{mine.length > 0 && branches.length > 1 && <button className="btn" onClick={() => setSp({ yangi: '1' })}><Icon name="plus" size={18} />Tovar jo'natish</button>}</PageHead>
+      <PageHead title="Filialga tovar jo'natish" back="/menyu" sub="Tovar yo'lda bo'lsa ham hisobdan chiqib ketmaydi">{mine.length > 0 && branches.length > 1 && <button className="btn" onClick={() => setSp({ yangi: '1' })}><Icon name="plus" size={18} />Tovar jo'natish</button>}</PageHead>
       {err && <div className="banner err"><Icon name="alert" /><span style={{ flex: 1 }}>{err}</span><button className="btn sec" onClick={() => void load()}>Qayta yuklash</button></div>}
       <div className="seg-chips">{FS.map(([k, l, fn]) => <button key={k} className={'chip' + (cur === k ? ' on' : '')} aria-pressed={cur === k} onClick={() => setF(k)}>{l} <span className="num">{(list ?? []).filter(fn).length}</span></button>)}</div>
       {!list ? !err && <div className="skel" style={{ height: 220 }} /> : !shown.length ? <div className="card"><Empty icon="truck" title={cur === 'in' ? "Kelayotgan tovar yo'q" : cur === 'out' ? "Yo'lda tovar yo'q" : cur === 'draft' ? "Qoralama yo'q" : "Yakunlangan o'tkazma yo'q"} text={branches.length < 2 ? "O'tkazma uchun kamida ikkita filial kerak." : cur === 'in' ? "Boshqa filial tovar jo'natsa, shu yerda chiqadi va siz qabul qilasiz." : undefined} /></div>

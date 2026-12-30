@@ -61,7 +61,7 @@ export function Layout({ children }: { children: ReactNode }) {
   const p = loc.pathname, at = p === '/' ? 0 : p.startsWith('/mahsulotlar') ? 1 : p.startsWith('/savdo') ? 2 : p.startsWith('/qarzlar') ? 3 : 4
   const NAV: [string, string, string, number?][] = [['/', 'home', 'Asosiy'], ['/mahsulotlar', 'box', 'Ombor', low], ['/savdo', 'register', 'Kassa', fresh], ['/qarzlar', 'handcoin', 'Qarzlar', late], ['/menyu', 'menu', 'Menyu']]
   // Yon menyu ochilganda chiqadigan qisqa yo'llar: faqat har kuni ishlatiladigani va shu odamga ruxsat berilgani
-  const QUICK: [string, string, string, boolean][] = [['/mahsulotlar/qabul', 'in', 'Tovar kirimi', can('stock')], ['/savdo/onlayn', 'globe', "Onlayn do'kon", !!ws], ['/savdo/cheklar', 'receipt', 'Cheklar', can('sell') || can('report') || can('return')], ['/hisobot', 'chart', 'Hisobotlar', can('report')]]
+  const QUICK: [string, string, string, boolean][] = [['/mahsulotlar/qabul', 'in', 'Tovar kirimi', can('stock')], ['/savdo/cheklar', 'receipt', 'Cheklar', can('sell') || can('report') || can('return')], ['/savdo/onlayn', 'globe', 'Onlayn buyurtmalar', !!ws]]
   const quick = QUICK.filter((x) => x[3])
   const expired = shop.blocked || shop.paid_until < tashkentToday()
   return (

@@ -5,6 +5,7 @@ import type { ReceiptDoc, Sale } from '../lib/types'
 import { money, qty, timeOf } from '../lib/format'
 import { PAY_NAME } from '../lib/pay'
 import { useShop } from '../session'
+import { ReportTabs } from '../components/ReportTabs'
 import { Thumb } from '../components/Thumb'
 import { usePhotos } from '../lib/photos'
 import { DatePick } from '../components/DateField'
@@ -70,9 +71,10 @@ export function History() {
     <>
       <div className="head">
         <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
-        <div><h1>Kunlik tarix</h1><div className="muted" style={{ marginTop: 4 }}>Har kuni nima sotildi va qanday yuk keldi</div></div>
+        <div><h1>Hisobotlar</h1><div className="muted" style={{ marginTop: 4 }}>Har kuni nima sotildi va qanday yuk keldi</div></div>
         <div className="lb hist-pick">Boshqa kun<DatePick label="Boshqa kun" max={today} value={day} onChange={setDay} /></div>
       </div>
+      <ReportTabs />
 
       <div className="day-strip" role="tablist" aria-label="Kunlar">
         {strip.map((x, i) => { const dd = ofDay(x); return (

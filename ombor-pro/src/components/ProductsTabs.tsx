@@ -11,12 +11,12 @@ const MAIN: [string, string, string][] = [['', 'Mahsulotlar', 'Mahsulotlar'], ['
 // Kam ishlatiladiganlari "Yana" ichida, har birining nima uchun kerakligi yozilgan: [manzil, nom, izoh, belgi, versiya]
 const MORE: [string, string, string, string, number?][] = [
   ['/chiqim', 'Chiqim', "Buzilgan, yo'qolgan yoki o'zingiz olgan tovar", 'out'],
-  ['/sanash', 'Inventarizatsiya', "Tovarni sanab, qoldiqni to'g'rilash", 'check', 2],
-  ['/otkazma', "Filiallararo o'tkazma", "Boshqa filialga tovar jo'natish va qabul qilish", 'truck'],
+  ['/sanash', 'Tovarni sanash', "Sanab chiqib, sonini to'g'rilash", 'check', 2],
+  ['/otkazma', "Filialga jo'natish", "Boshqa filialga tovar jo'natish va qabul qilish", 'truck'],
   ['/yetkazib', 'Yetkazib beruvchilar', 'Kimdan tovar olasiz va unga qarzingiz', 'users'],
   ['/kirimlar', 'Kirim tarixi', 'Oldin kelgan yuklar, xatosini tuzatish', 'clock'],
-  ['/kategoriyalar', 'Kategoriyalar', "Tovarlarni turlarga bo'lish", 'tag'],
-  ['/tahlil', 'Tovarlar tahlili', "Qaysi tovar ko'p yoki kam sotiladi", 'chart'],
+  ['/kategoriyalar', 'Tovar turlari', "Tovarlarni turlarga bo'lish", 'tag'],
+  ['/tahlil', 'Nima yaxshi sotiladi', "Ko'p sotilgan va turib qolgan tovarlar", 'chart'],
   ['/import', "Excel'dan kiritish", "Ko'p tovarni bitta fayldan qo'shish", 'file', 2],
 ]
 
@@ -42,7 +42,7 @@ export function ProductsHeader({ sub }: { sub?: string }) {
       <nav className="subnav" aria-label="Ombor bo'limlari">
         {MAIN.filter(([p]) => !NEED[p] || can(NEED[p])).map(([p, l]) => <Link key={p} to={R + p} className={cur === p ? 'on' : ''} aria-current={cur === p ? 'page' : undefined}>{l}</Link>)}
         <div className="sn-more" ref={box}>
-          <button type="button" className={inMore ? 'on' : ''} aria-expanded={open} onClick={() => setOpen(!open)}><span>{inMore?.[1] ?? 'Yana'}</span><Icon name="chev" size={16} /></button>
+          <button type="button" className={inMore ? 'on' : ''} aria-expanded={open} onClick={() => setOpen(!open)}><span>{inMore ? <><i className="sn-lg">{inMore[1]}</i><i className="sn-sm">Yana</i></> : 'Yana'}</span><Icon name="chev" size={16} /></button>
           {open && <div className="sn-pop">{more.map(([p, l, s, ic]) => <Link key={p} to={p === '/otkazma' ? p : R + p} className={cur === p ? 'on' : ''} onClick={() => setOpen(false)}><i><Icon name={ic} size={20} /></i><span><b>{l}</b><small>{s}</small></span></Link>)}</div>}
         </div>
       </nav>

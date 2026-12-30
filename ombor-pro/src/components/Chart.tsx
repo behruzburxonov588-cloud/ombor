@@ -24,7 +24,7 @@ export function BarChart({ data, name, height = 220 }: { data: Bar[]; name: stri
         </div>
         {cur && <div className="ch-tip" style={{ left: `clamp(70px, ${(at! + 0.5) / data.length * 100}%, calc(100% - 70px))` }}><small>{cur.full}</small><b className="num">{money(cur.value)} so'm</b>{cur.sub && <small className="num">{cur.sub}</small>}</div>}
       </div>
-      <div className="ch-x num" aria-hidden>{data.map((d, i) => <span key={d.key}>{i % every === 0 ? d.label : ''}</span>)}</div>
+      <div className="ch-x num" aria-hidden>{data.map((d, i) => <span key={d.key} className={i / every % 2 && data.length > 5 ? 'x2' : undefined}>{i % every === 0 ? d.label : ''}</span>)}</div>
     </figure>
   )
 }

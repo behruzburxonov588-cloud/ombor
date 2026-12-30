@@ -79,25 +79,25 @@ function Shell() {
         <Route path="/onlayn" element={<Need what="Onlayn do'kon"><Online /></Need>} />
         <Route path="/savdo/onlayn" element={<Need what="Onlayn buyurtmalar"><OnlineOrders /></Need>} />
         <Route path="/hisobot" element={<Need k="report" what="Hisobotlar" any><Reports /></Need>} />
-        <Route path="/daromad" element={<Need k="report" what="Daromadlar" any><Income /></Need>} />
+        <Route path="/daromad" element={<Need k="report" what="Tushgan pul" any><Income /></Need>} />
         <Route path="/xarajat" element={<Need k="profit" what="Xarajatlar"><Expenses /></Need>} />
-        <Route path="/faoliyat" element={<Need what="Faoliyat tarixi" any><Activity /></Need>} />
-        <Route path="/zaxira" element={<Need what="Zaxira nusxa"><Backup /></Need>} />
+        <Route path="/faoliyat" element={<Need what="Kim nima qildi" any><Activity /></Need>} />
+        <Route path="/zaxira" element={<Need what="Ma'lumot nusxasi"><Backup /></Need>} />
         <Route path="/profil" element={<Profile />} />
         <Route path="/yordam" element={<Help />} />
         <Route path="/mahsulotlar/chiqim" element={<Need k="stock" what="Chiqim"><StockOutPage /></Need>} />
-        <Route path="/mahsulotlar/kategoriyalar" element={<Need k="stock" what="Kategoriyalar"><CategoriesPage /></Need>} />
+        <Route path="/mahsulotlar/kategoriyalar" element={<Need k="stock" what="Tovar turlari"><CategoriesPage /></Need>} />
         <Route path="/mahsulotlar/qoldiq" element={<Need what="Qoldiq"><StockPage /></Need>} />
         <Route path="/mahsulotlar/yetkazib" element={<Need k="stock" what="Yetkazib beruvchilar"><SuppliersPage /></Need>} />
         <Route path="/savdo" element={<Need k="sell" what="Kassa"><Sale /></Need>} />
         <Route path="/savdo/tarozi" element={<Navigate to="/savdo" replace />} />
         <Route path="/savdo/cheklar" element={<Need k={['sell', 'report', 'return']} what="Cheklar"><Receipts /></Need>} />
         <Route path="/mahsulotlar" element={<Need what="Ombor"><Products /></Need>} />
-        <Route path="/mahsulotlar/tahlil" element={<Need k="report" what="Mahsulotlar tahlili"><Analysis /></Need>} />
+        <Route path="/mahsulotlar/tahlil" element={<Need k="report" what="Tovarlar tahlili"><Analysis /></Need>} />
         <Route path="/mahsulotlar/kirimlar" element={<Need k="stock" what="Kirimlar"><ReceiptsIn /></Need>} />
         <Route path="/mahsulotlar/qabul" element={<Need k="stock" what="Tovar kirimi"><Receive /></Need>} />
         <Route path="/mahsulotlar/etiketka" element={<Need what="Etiketkalar"><Labels /></Need>} />
-        <Route path="/tarix" element={<Need k="report" what="Kunlik tarix"><History /></Need>} />
+        <Route path="/tarix" element={<Need k="report" what="Hisobotlar"><History /></Need>} />
         <Route path="/mijozlar" element={<Need k={['debt', 'sell', 'report']} what="Mijozlar" any><Customers /></Need>} />
         <Route path="/qarzlar" element={<Need k="debt" what="Qarzlar" any><Debts /></Need>} />
         <Route path="/foyda" element={<Need k="profit" what="Foyda"><Profit /></Need>} />
@@ -105,7 +105,7 @@ function Shell() {
         {v2 && <>
           <Route path="/savdo/smena" element={<Need k="sell" what="Smena"><Shift /></Need>} />
           <Route path="/mahsulotlar/import" element={<Need k="price" what="Excel'dan kiritish"><Import /></Need>} />
-          <Route path="/mahsulotlar/sanash" element={<Need k="price" what="Inventarizatsiya"><Count /></Need>} />
+          <Route path="/mahsulotlar/sanash" element={<Need k="price" what="Tovarni sanash"><Count /></Need>} />
           <Route path="/foyda/xodimlar" element={<Staff />} />
         </>}
         <Route path="/xodimlar" element={<Need k="staff" what="Xodimlar" any><Team /></Need>} />

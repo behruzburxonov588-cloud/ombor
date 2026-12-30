@@ -9,6 +9,7 @@ import { loadDebts } from '../lib/debt'
 import { useShop } from '../session'
 import { canDo, type Perm } from '../net/types'
 import { PageHead } from '../components/PageHead'
+import { ReportTabs } from '../components/ReportTabs'
 import { daysOf, usePeriod } from '../components/PeriodBar'
 import { BarChart, Share } from '../components/Chart'
 import { Icon } from '../components/Icon'
@@ -59,7 +60,7 @@ export function Reports() {
   const l = useMemo(() => rows ?? [], [rows]), rev = total(l, 'revenue'), n = total(l, 'checks'), profit = total(l, 'profit'), exp = total(l, 'expenses'), loss = total(l, 'loss'), cost = rev - profit, net = profit - exp - loss
   // Kelish narxi yozilmagan tovar bo'lsa, foyda haqiqiydan katta chiqadi: buni sof foyda deb atamaymiz
   const blind = top.filter((i) => i.revenue > 0 && i.cost <= 0), netName = blind.length ? "Foyda (to'liq emas)" : 'Sof foyda'
-  const sheet: [string, number | null, string?][] = [['Jami savdo', rev, 't'], ...(owner ? [['Sotilgan tovar tannarxi', -cost], ['Yalpi foyda', profit, 't'], ['Xarajatlar', -exp], ['Chiqim (buzilgan, yo\'qolgan)', -loss], [netName, net, 't']] as [string, number, string?][] : []), ['Naqd tushgan', total(l, 'cash')], ['Kartaga tushgan', total(l, 'card')], ['Qarzga sotilgan', total(l, 'debt')], ['Mijozlar qaytargan qarz', total(l, 'debt_in')], ['Berilgan chegirma', total(l, 'off')], ['Mijozlar qarzi, hozir', nowS?.debt ?? null], ['Kassadagi naqd, hozir', nowS?.till ?? null]]
+  const sheet: [string, number | null, string?][] = [['Jami savdo', rev, 't'], ...(owner ? [['Shu tovarlar sizga tushgani', -cost], ['Tovardan foyda', profit, 't'], ['Xarajatlar', -exp], ['Chiqim (buzilgan, yo\'qolgan)', -loss], [netName, net, 't']] as [string, number, string?][] : []), ['Naqd tushgan', total(l, 'cash')], ['Kartaga tushgan', total(l, 'card')], ['Qarzga sotilgan', total(l, 'debt')], ['Mijozlar qaytargan qarz', total(l, 'debt_in')], ['Berilgan chegirma', total(l, 'off')], ['Mijozlar qarzi, hozir', nowS?.debt ?? null], ['Kassadagi naqd, hozir', nowS?.till ?? null]]
   const show = (v: number | null) => v == null ? '–' : (v < 0 ? '−' : '') + money(Math.abs(v))
   const chart = useMemo(() => bars(l, p.a, p.b, (r) => m === 'profit' ? r.profit ?? 0 : r.revenue), [l, p.a, p.b, m])
   const best = [...top].sort((a, b) => b.revenue - a.revenue)
@@ -70,22 +71,22 @@ export function Reports() {
   const desc = [...l].sort((a, b) => b.day.localeCompare(a.day))
   const stats: [string, string][] = [['Savdo', money(rev)], ['Cheklar', String(n)], ["O'rtacha chek", money(n ? rev / n : 0)], ...(owner ? [['Tovardan foyda', money(profit)], ['Xarajatlar', money(exp)], [netName, (net < 0 ? '−' : '') + money(Math.abs(net))]] as [string, string][] : [])]
   function excel() {
-    downloadXlsx(`hisobot-${p.a}-${p.b}.xlsx`, [[title, p.text], [], ...sheet.map(([a, v]) => [a, v ?? '']), [], ...(shops.length ? [['Filial', ...head.slice(1)], ...shops.map((x) => [x.name, ...x.sum]), []] : []), head, ...desc.map((r) => [dm(r.day), ...line(r)]), ['Jami', ...sums], ...(best.length ? [[], ['Tovar', 'Soni', 'Birligi', 'Savdo', 'Tannarx', 'Foyda'], ...best.map((i) => [i.name, i.qty, i.unit, i.revenue, i.cost, i.profit])] : [])]); toast('Excel fayl tayyor')
+    downloadXlsx(`hisobot-${p.a}-${p.b}.xlsx`, [[title, p.text], [], ...sheet.map(([a, v]) => [a, v ?? '']), [], ...(shops.length ? [['Filial', ...head.slice(1)], ...shops.map((x) => [x.name, ...x.sum]), []] : []), head, ...desc.map((r) => [dm(r.day), ...line(r)]), ['Jami', ...sums], ...(best.length ? [[], ['Tovar', 'Soni', 'Birligi', 'Savdo', 'Olingan narxi', 'Foyda'], ...best.map((i) => [i.name, i.qty, i.unit, i.revenue, i.cost, i.profit])] : [])]); toast('Excel fayl tayyor')
   }
   async function pdf() {
     setBusy(true)
     try {
       await downloadPdf(`hisobot-${p.a}-${p.b}.pdf`, { title: title + ': hisobot', sub: p.text, stats: stats.map(([k, v]) => [k, k === 'Cheklar' ? v : v + " so'm"]), tables: [
-        { title: 'Moliyaviy natija', head: ['Ko\'rsatkich', "So'm"], w: [3, 1.4], rows: sheet.map(([a, v]) => [a, show(v)]) },
+        { title: 'Pul hisobi', head: ['Ko\'rsatkich', "So'm"], w: [3, 1.4], rows: sheet.map(([a, v]) => [a, show(v)]) },
         ...(shops.length ? [{ title: 'Filiallar', head: ['Filial', ...head.slice(1)], w: head.map((_, i) => i ? 1 : 1.5), rows: shops.map((x) => [x.name, ...x.sum.map(money)]) }] : []),
         { title: 'Kunlar', head, w: head.map((_, i) => i ? 1 : 1.15), rows: [...desc.map((r) => [dm(r.day), ...line(r).map(money)]), ['Jami', ...sums.map(money)]] },
-        ...(best.length ? [{ title: 'Tovarlar', head: ['Tovar', 'Sotildi', 'Savdo', 'Tannarx', 'Foyda'], w: [3, 1.2, 1.3, 1.3, 1.3], rows: best.map((i) => [i.name, qty(i.qty, i.unit), money(i.revenue), money(i.cost), money(i.profit)]) }] : [])] })
+        ...(best.length ? [{ title: 'Tovarlar', head: ['Tovar', 'Sotildi', 'Savdo', 'Olingan narxi', 'Foyda'], w: [3, 1.2, 1.3, 1.3, 1.3], rows: best.map((i) => [i.name, qty(i.qty, i.unit), money(i.revenue), money(i.cost), money(i.profit)]) }] : [])] })
       toast('PDF fayl tayyor')
     } catch (e) { toast(errText(e), 'err') } finally { setBusy(false) }
   }
   return (
     <>
-      <PageHead title="Hisobotlar" sub={p.text} back="/menyu"><button className="btn sec" disabled={!l.length} onClick={excel}><Icon name="download" size={18} />Excel</button><button className="btn sec" disabled={!l.length || busy} onClick={pdf}><Icon name="file" size={18} />PDF</button></PageHead>
+      <PageHead title="Hisobotlar" sub={p.text} back="/menyu"><button className="btn sec" disabled={!l.length} onClick={excel}><Icon name="download" size={18} />Excel</button><button className="btn sec" disabled={!l.length || busy} onClick={pdf}><Icon name="file" size={18} />PDF</button></PageHead><ReportTabs />
       {p.bar}
       {err && <div className="banner err"><Icon name="alert" />{err}</div>}
       <div className="stats">
@@ -93,7 +94,7 @@ export function Reports() {
         <Stat icon="receipt" label="O'rtacha chek" value={money(n ? rev / n : 0)} sub="so'm" />
         {owner && <Stat icon="up" tone="teal" label="Tovardan foyda" value={money(profit)} sub={rev ? `savdoning ${Math.round(profit / rev * 100)}%` : "so'm"} />}
         {owner && <Stat icon="wallet" tone="gold" label="Xarajat va chiqim" value={money(exp + loss)} sub={loss ? `chiqim ${money(loss)}` : "so'm"} />}
-        {owner && <Stat icon="trophy" tone={net < 0 ? 'red' : 'teal'} label={netName} value={(net < 0 ? '−' : '') + money(Math.abs(net))} sub={blind.length ? 'tannarxi yozilmagan tovar bor' : 'tannarx va xarajatdan keyin'} />}
+        {owner && <Stat icon="trophy" tone={net < 0 ? 'red' : 'teal'} label={netName} value={(net < 0 ? '−' : '') + money(Math.abs(net))} sub={blind.length ? 'kelish narxi yozilmagan tovar bor' : 'hamma xarajatdan keyin'} />}
       </div>
       {blind.length > 0 && <div className="banner"><Icon name="alert" /><span>{blind.length} ta tovarning kelish narxi yozilmagan ({blind.slice(0, 3).map((i) => i.name).join(', ')}{blind.length > 3 ? ' va boshqalar' : ''}). Narxi yozilmaguncha sof foydani aniq hisoblab bo'lmaydi.</span></div>}
       <div className="rp-2">
@@ -105,7 +106,7 @@ export function Reports() {
           <Share parts={[{ name: 'Naqd pul', value: total(l, 'cash'), tone: 'a' }, { name: 'Plastik karta', value: total(l, 'card'), tone: 'b' }, { name: 'Qarzga', value: total(l, 'debt'), tone: 'c' }]} />
         </section>
       </div>
-      <section className="card pad"><div className="hm-h"><h2>Moliyaviy natija</h2></div><dl className="rp-s num">{sheet.map(([a, v, t]) => <div key={a} className={(t ?? '') + ((v ?? 0) < 0 && t ? ' neg' : '')}><dt>{a}</dt><dd>{show(v)}</dd></div>)}</dl><p className="muted sh-n">Qaytgan qarz savdoga qo'shilmaydi: u savdo kuni hisoblangan. {nowS && nowS.till == null ? 'Smena ochilmagani uchun kassadagi pul ko\'rsatilmadi.' : ''}</p></section>
+      <section className="card pad"><div className="hm-h"><h2>Pul hisobi</h2></div><dl className="rp-s num">{sheet.map(([a, v, t]) => <div key={a} className={(t ?? '') + ((v ?? 0) < 0 && t ? ' neg' : '')}><dt>{a}</dt><dd>{show(v)}</dd></div>)}</dl><p className="muted sh-n">Qaytgan qarz savdoga qo'shilmaydi: u savdo kuni hisoblangan. {nowS && nowS.till == null ? 'Smena ochilmagani uchun kassadagi pul ko\'rsatilmadi.' : ''}</p></section>
       {shops.length > 0 && <section className="card" style={{ overflow: 'hidden' }}><div className="sec-h"><h2>Filiallar bo'yicha</h2></div><div className="scroll-x"><table className="tbl tbl-n"><thead><tr><th>Filial</th>{head.slice(1).map((h) => <th key={h}>{h}</th>)}</tr></thead><tbody>{shops.map((x) => <tr key={x.name}><td><b>{x.name}</b></td>{x.sum.map((v, i) => <td key={i} className="num">{money(v)}</td>)}</tr>)}</tbody></table></div></section>}
       {best.length > 0 && <section className="card" style={{ overflow: 'hidden' }}><div className="sec-h"><h2>Eng ko'p sotilgan tovarlar</h2>{!all && <Link to="/foyda">Foydasi</Link>}</div>
         {best.slice(0, 8).map((i, k) => <div className="rank" key={i.name + i.unit}><span className="rank-n num">{k + 1}</span><div style={{ flex: 1, minWidth: 0 }}><div className="rk-h"><b>{i.name}</b><b className="num">{money(i.revenue)}</b></div><div className="bar"><i style={{ width: Math.max(2, i.revenue / best[0].revenue * 100) + '%' }} /></div><small className="muted num">{qty(i.qty, i.unit)}, foyda {money(i.profit)}</small></div></div>)}
@@ -124,7 +125,7 @@ export function Income() {
   const chart = useMemo(() => bars(l, p.a, p.b, (r) => r.cash + r.card + r.debt_in), [l, p.a, p.b])
   return (
     <>
-      <PageHead title="Daromadlar" sub="Kassaga haqiqatan tushgan pul" back="/menyu" />
+      <PageHead title="Hisobotlar" sub="Kassaga haqiqatan tushgan pul" back="/menyu" /><ReportTabs />
       {p.bar}
       {err && <div className="banner err"><Icon name="alert" />{err}</div>}
       <div className="stats">

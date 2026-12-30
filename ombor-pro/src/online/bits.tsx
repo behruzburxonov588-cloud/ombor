@@ -2,7 +2,6 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Icon } from '../components/Icon'
 import { make, Qr } from '../components/Qr'
 import { useToast } from '../components/Toast'
-import { SHOP_URL } from '../config'
 import { shopUrl } from '../shop/shared'
 import type { OwnStore } from '../shop/types'
 
@@ -15,8 +14,10 @@ export const isLocal = () => /^(localhost|127\.|192\.168\.|10\.)/.test(location.
 /** Do'konning haqiqiy sahifasi, telefon ramkasida */
 export function PhoneFrame({ src, title }: { src: string; title: string }) {
   const [ok, setOk] = useState(false), box = useRef<HTMLDivElement>(null), [k, setK] = useState(1)
+  // Sahifa yuklangani hali chizilgani emas: ichida narsa chiqmaguncha oq ekran ko'rsatilmaydi
+  const ready = (f: HTMLIFrameElement, n = 0) => { let y = n > 60; try { y ||= !!f.contentDocument?.getElementById('root')?.innerText.trim() } catch { y = true } if (y) setOk(true); else setTimeout(() => ready(f, n + 1), 120) }
   useEffect(() => { const e = box.current; if (!e) return; const o = new ResizeObserver(() => setK(e.clientWidth / 390)); o.observe(e); return () => o.disconnect() }, [])
-  return <div className="on-ph"><div ref={box}>{!ok && <div className="skel" />}<iframe src={src} title={title} loading="lazy" style={{ transform: `scale(${k})` }} onLoad={() => setOk(true)} /></div></div>
+  return <div className="on-ph"><div ref={box}>{!ok && <div className="skel" />}<iframe className={ok ? 'on' : ''} src={src} title={title} loading="lazy" style={{ transform: `scale(${k})` }} onLoad={(e) => ready(e.currentTarget)} /></div></div>
 }
 
 /** Chop etish va ulashish uchun rasm: QR, do'kon nomi va havola */
@@ -30,14 +31,12 @@ function qrPng(s: OwnStore): Promise<Blob | null> {
   return new Promise((ok) => c.toBlob(ok, 'image/png'))
 }
 
-export function Share({ s }: { s: OwnStore }) {
-  const toast = useToast(), url = shopUrl(s.slug), text = `${s.name}: onlayn buyurtma bering`
-  const copy = (msg: string) => navigator.clipboard.writeText(url).then(() => toast(msg)).catch(() => toast("Nusxa olib bo'lmadi, havolani qo'lda belgilang", 'err'))
+export function Share({ s, children }: { s: OwnStore; children?: ReactNode }) {
+  const toast = useToast(), [did, setDid] = useState(false), url = shopUrl(s.slug), text = `${s.name}: onlayn buyurtma bering`
+  const copy = () => navigator.clipboard.writeText(url).then(() => { setDid(true); setTimeout(() => setDid(false), 1800) }).catch(() => toast("Nusxa olib bo'lmadi, havolani qo'lda belgilang", 'err'))
   async function save() { const b = await qrPng(s); if (!b) return toast("Rasm tayyor bo'lmadi", 'err'); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `qr-${s.slug}.png`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000) }
-  return <section className="card pad on-sh"><div className="on-sh-t"><h2>Mijozlarga beriladigan havola</h2><a className="on-url" href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>
-    {SHOP_URL && <p className="muted">Bu havola faqat do'konni ochadi. O'zingiz kiradigan manzil boshqa: {location.host}. Uni mijozlarga bermang.</p>}
-    {isLocal() && <p className="muted">Hozir sayt shu kompyuterda ishlayapti, havola boshqa telefonda ochilmaydi. Sayt internetga chiqsa, havola o'z domeningiz bilan chiqadi.</p>}
-    <div className="on-acts"><button className="btn" onClick={() => copy('Havola nusxalandi')}><Icon name="copy" size={18} />Havolani nusxalash</button><a className="btn sec" href={url} target="_blank" rel="noreferrer"><Icon name="eye" size={18} />Do'konni ko'rish</a>
-      <a className="btn sec" target="_blank" rel="noreferrer" href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}><Icon name="send" size={18} />Telegram</a><a className="btn sec" target="_blank" rel="noreferrer" href={`https://wa.me/?text=${encodeURIComponent(text + '\n' + url)}`}><Icon name="phone" size={18} />WhatsApp</a></div></div>
-    <div className="on-sh-q"><Qr url={url} /><button className="btn sec" onClick={save}><Icon name="download" size={18} />QR-kodni yuklab olish</button></div></section>
+  return <section className="card on-sh"><div className="on-sh-t">{children}<div className="on-sh-u"><small>Mijozlarga shu havolani bering</small><a className="on-url" href={url} target="_blank" rel="noreferrer">{url.replace(/^https?:\/\//, '')}</a>
+    {isLocal() && <p className="muted">Hozir sayt shu kompyuterda ishlayapti, havola boshqa telefonda ochilmaydi.</p>}</div>
+    <div className="on-acts"><button className={'btn on-cp' + (did ? ' did' : '')} aria-live="polite" onClick={() => copy()}><Icon key={String(did)} name={did ? 'check' : 'copy'} size={18} stroke={did ? 3 : undefined} />{did ? 'Nusxalandi' : 'Havolani nusxalash'}</button><a className="btn sec" target="_blank" rel="noreferrer" href={`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`}><Icon name="send" size={18} />Telegramda yuborish</a><a className="btn sec" href={url} target="_blank" rel="noreferrer"><Icon name="eye" size={18} />Do'konni ko'rish</a></div></div>
+    <div className="on-sh-q"><Qr url={url} /><button className="btn ghost" onClick={save}><Icon name="download" size={18} />QR rasmini olish</button></div></section>
 }

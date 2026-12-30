@@ -262,7 +262,7 @@ export function Checkout({ lines, setLines, stocks, onFail, onSold }: { stocks: 
       {waiting}
       <div className="cart-lines">
       {!lines.length && <ol className="steps">
-        <li><b>Tovarni tanlang</b><span>Chapdagi tovarni bosing yoki shtrix-kodni skanerlang</span></li>
+        <li><b>Tovarni tanlang</b><span>Tovar ustiga bosing yoki shtrix-kodini skanerlang</span></li>
         <li><b>To'lov turini tanlang</b><span>Naqd, karta yoki qarzga</span></li>
         <li><b>Sotish tugmasini bosing</b><span>Qoldiq kamayadi, qaytim hisoblanadi. Chek kerak bo'lsa, keyin chiqarasiz</span></li>
       </ol>}
@@ -327,7 +327,7 @@ export function Checkout({ lines, setLines, stocks, onFail, onSold }: { stocks: 
         {bonus > 0 && <span className="g"><em>Bonusdan</em><b>−{money(bonus)}</b></span>}
         {willEarn > 0 && <span><em>Yangi bonus yoziladi</em><b>+{money(willEarn)}</b></span>}
       </div>}
-      {canWs && <button className={'x-row' + (ws ? ' on' : '')} role="switch" aria-checked={ws} onClick={() => setLines(lines.map((l) => ({ ...l, price: !ws && l.product.wholesale_price ? l.product.wholesale_price : l.product.sell_price })))}><Icon name="tag" size={18} /><span>Ulgurji narxda</span><b>{ws ? 'Yoqilgan' : 'Yoqish'}</b></button>}
+      {canWs && <button className={'x-row' + (ws ? ' on' : '')} role="switch" aria-checked={ws} onClick={() => setLines(lines.map((l) => ({ ...l, price: !ws && l.product.wholesale_price ? l.product.wholesale_price : l.product.sell_price })))}><Icon name="tag" size={18} /><span>Ko'p olganga arzon narx</span><b>{ws ? 'Yoqilgan' : 'Yoqish'}</b></button>}
       <div className="total"><span style={{ fontWeight: 600 }}>Jami</span><b className="num" key={total}>{money(total)} <small className="muted" style={{ fontSize: 16 }}>so'm</small></b></div>
       {lines.length > 0 && <div className="paym" role="radiogroup" aria-label="To'lov turi" style={{ gridTemplateColumns: `repeat(${PAY.length}, minmax(0, 1fr))` }}>
         {PAY.map(([m, l, ic]) => (

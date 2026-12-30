@@ -60,7 +60,7 @@ export function Analysis() {
                   <b className="num">{money(p.revenue)}</b>
                 </div>
                 <div className="bar"><i style={{ width: `${Math.max(4, (p.revenue / d.maxRev) * 100)}%` }} /></div>
-                <div className="muted num" style={{ fontSize: 13 }}>sotildi {qty(p.sold, p.unit)} · qoldi {qty(p.stock, p.unit)}{can('profit') && p.profit != null ? ` · foyda ${money(p.profit)}` : ''}</div>
+                <div className="muted num" style={{ fontSize: 13 }}>sotildi {qty(p.sold, p.unit)} · qoldi {qty(p.stock, p.unit)}{can('profit') && p.profit != null ? <> · <span className="nw">foyda {money(p.profit)}</span></> : ''}</div>
               </div>
             </div>
           ))}
@@ -78,7 +78,7 @@ export function Analysis() {
             <div className="sec-h"><h2>Turib qolgan tovarlar</h2><span className="muted">{days} kunda sotilmagan</span></div>
             {!d.stale.length ? <div className="empty">Turib qolgan tovar yo'q</div> : d.stale.slice(0, 15).map((p) => {
               const ago = daysAgo(p.last_sold_ever)
-              return <Row key={p.id} p={p} sub={`omborda ${qty(p.stock, p.unit)} · ${money(p.stock * p.sell_price)} so'mlik`} right={<span className="muted" style={{ fontSize: 13 }}>{ago == null ? 'hech sotilmagan' : `${ago} kun oldin sotilgan`}</span>} />
+              return <Row key={p.id} p={p} sub={`omborda ${qty(p.stock, p.unit)} · ${money(p.stock * p.sell_price).replace(/ /g, '\u00a0')}\u00a0so'mlik`} right={<span className="muted" style={{ fontSize: 13 }}>{ago == null ? 'hech sotilmagan' : `${ago} kun oldin sotilgan`}</span>} />
             })}
           </section>
         </div>

@@ -27,7 +27,7 @@ export function PhotoPicker({ url, name, onChange, size = 96, compact = false, m
     </div>
   )
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'center' }}>
+    <div className="ph-pk">
       <div className="thumb" style={{ width: size, height: size, background: url ? '#fff' : 'var(--blue-ll)', border: url ? '1px solid var(--line)' : '2px dashed #9FB0DA' }}>
         {busy ? <span className="muted" style={{ fontSize: 12 }}>Yuklanmoqda…</span> : url ? <img src={url} alt={name} /> : <Icon name="camera" size={size / 3} />}
       </div>

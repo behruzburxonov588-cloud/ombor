@@ -4,7 +4,7 @@ import type { Member, PayMethod } from '../lib/types'
 export const PERMS = [
   ['sell', 'Sotish', 'Kassada savdo qilish'], ['discount', 'Chegirma berish', 'Narxni tushirib sotish'], ['return', 'Tovar qaytarish', 'Chekni qaytarish va almashtirish'],
   ['debt', "Qarz va to'lov", "Qarz yozish, to'lov olish"], ['stock', 'Ombor', "Kirim, chiqim, sanash, tovar qo'shish"], ['price', 'Narx va qoldiq', "Narx va qoldiqni o'zgartirish"],
-  ['transfer', "Filiallararo o'tkazma", "Tovar jo'natish va qabul qilish"], ['buy', 'Kelish narxini ko\'rish', 'Tovar qanchaga kelgani'], ['profit', "Foydani ko'rish", 'Foyda, tannarx va xarajat'],
+  ['transfer', "Filialga tovar jo'natish", "Tovar jo'natish va qabul qilish"], ['buy', 'Kelish narxini ko\'rish', 'Tovar qanchaga kelgani'], ['profit', "Foydani ko'rish", 'Foyda, kelish narxi va xarajat'],
   ['report', 'Hisobotlar', "Savdo hisobotini ko'rish"], ['staff', 'Xodimlar', "Xodim qo'shish va ruxsat berish"], ['settings', 'Filial sozlamasi', "Filial ma'lumotini o'zgartirish"],
 ] as const
 export type Perm = typeof PERMS[number][0]

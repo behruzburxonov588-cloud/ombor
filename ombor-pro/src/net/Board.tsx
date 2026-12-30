@@ -41,7 +41,7 @@ export function Overview({ onEdit }: { onEdit?: (id: string) => void }) {
     {!d ? !err && <div className="stats">{[0, 1, 2, 3].map((i) => <div key={i} className="skel" style={{ height: 104 }} />)}</div> : <>
       <div className="stats">
         <Stat icon="chart" label={per.per === 'today' ? 'Bugungi savdo' : 'Savdo'} value={money(add(l, (s) => s.revenue))} sub={`${add(l, (s) => s.checks)} ta chek`} />
-        {some && <Stat icon="up" tone="teal" label="Sof foyda" value={money(add(l, netOf))} sub={money_ok ? "tannarx va xarajatdan keyin" : 'ruxsat bor filiallar bo\'yicha'} />}
+        {some && <Stat icon="up" tone="teal" label="Sof foyda" value={money(add(l, netOf))} sub={money_ok ? "hamma xarajatdan keyin" : 'ruxsat bor filiallar bo\'yicha'} />}
         {some && <Stat icon="wallet" tone="gold" label="Xarajatlar" value={money(add(l, (s) => s.expenses))} sub="so'm" />}
         <Stat icon="handcoin" tone={add(l, (s) => s.debts) ? 'red' : 'teal'} label="Mijozlar qarzi" value={money(add(l, (s) => s.debts))} sub="hozirgi holat" />
       </div>

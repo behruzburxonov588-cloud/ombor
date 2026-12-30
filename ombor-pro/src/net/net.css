@@ -79,7 +79,7 @@
 /* --- Mijozlar --- */
 .cs-n { text-align: right } .cs-n b { display: block; font-weight: 650 } .cs-n small { color: var(--muted); font-size: 13px } .red { color: var(--red) !important } .cs-b { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--gold-l); color: var(--gold-d) } .cs-b b, .cs-b small { display: block } .cs-b small { font-size: 13px }
 .cd-stats b { white-space: nowrap; font-size: 15px }
-@media (max-width: 640px) { .cs-r { flex-wrap: wrap; row-gap: 4px } .cs-r .mv-n { flex: 1 1 50% } .cs-r .cs-n { order: 5; flex: 1 1 60%; text-align: left; margin-left: 56px } .cs-n b { display: inline; margin-right: 8px } .cs-r .tag { order: 6 } .cd-stats { grid-template-columns: 1fr 1fr; row-gap: 12px } }
+@media (max-width: 640px) { .cs-r { flex-wrap: wrap; row-gap: 4px } .cs-r .mv-n { flex: 1 1 50% } .cs-r .cs-n { order: 5; flex: 1 1 60%; text-align: left; margin-left: 56px } .cs-n b { display: inline; margin-right: 8px } .cs-r .tag { order: 6; margin-left: 56px } .cd-stats { grid-template-columns: 1fr 1fr; row-gap: 12px } }
 /* --- Qarz amallari --- */
 .dbt-do { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px } .dbt-do .btn { min-height: 52px } .pk-l { display: grid; max-height: 46vh; overflow-y: auto; margin: 0 -4px } .pk-l button { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer } .pk-l button:hover { background: var(--hover) } .pk-l b { font-weight: 600 }
 @media (max-width: 640px) { .dbt-do { gap: 8px } .dbt-do .btn { flex-direction: column; gap: 4px; padding: 8px 4px; font-size: 13px; min-height: 62px } }

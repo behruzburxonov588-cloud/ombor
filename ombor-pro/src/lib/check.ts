@@ -8,7 +8,7 @@ export function checkProduct(p: Partial<Product>) {
   if (p.name != null && !p.name.trim()) throw new Error('Nomini kiriting')
   if (bad(p.sell_price)) throw new Error("Sotuv narxi noto'g'ri")
   if (bad(p.buy_price)) throw new Error("Kirim narxi noto'g'ri")
-  if (bad(p.wholesale_price)) throw new Error("Ulgurji narx noto'g'ri")
+  if (bad(p.wholesale_price)) throw new Error("Ko'p olganga yozilgan narx noto'g'ri")
   if (bad(p.stock)) throw new Error("Qoldiq manfiy bo'lmaydi")
   if (bad(p.min_stock)) throw new Error("Minimal qoldiq manfiy bo'lmaydi")
 }

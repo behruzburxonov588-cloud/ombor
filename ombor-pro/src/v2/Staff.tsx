@@ -1,3 +1,4 @@
+import { ReportTabs } from '../components/ReportTabs'
 import { Fragment, useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
@@ -12,10 +13,6 @@ const OPEN = 9, CLOSE = 21
 const PERIODS: [Per, string][] = [['week', '7 kun'], ['month', 'Shu oy'], ['prev', "O'tgan oy"]]
 
 type Per = 'week' | 'month' | 'prev'
-
-export function ProfitTabs({ on }: { on: 'foyda' | 'xodim' }) {
-  return <nav className="tabs" aria-label="Foyda bo'limlari"><Link to="/foyda" className={on === 'foyda' ? 'on' : ''}>Foyda</Link><Link to="/foyda/xodimlar" className={on === 'xodim' ? 'on' : ''}>Xodimlar</Link></nav>
-}
 
 // Davr chegarasi: 7 kun, shu oy yoki o'tgan oy
 function span(per: Per): [Date, Date] {
@@ -64,10 +61,10 @@ export function Staff() {
     <>
       <div className="head">
         <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
-        <div><h1>Xodimlar natijasi</h1><div className="muted" style={{ marginTop: 4 }}>Kim qancha sotdi va qaysi soatda xaridor ko'p</div></div>
-        <ProfitTabs on="xodim" />
+        <div><h1>Hisobotlar</h1><div className="muted" style={{ marginTop: 4 }}>Kim qancha sotdi va qaysi soatda xaridor ko'p</div></div>
         <nav className="tabs sp" aria-label="Davr">{PERIODS.map(([k, l]) => <button key={k} className={per === k ? 'on' : ''} onClick={() => setPer(k)}>{l}</button>)}</nav>
       </div>
+      <ReportTabs />
 
       <section className="card" style={{ overflow: 'hidden' }}>
         {err && <div className="pad"><div className="banner err" style={{ margin: 0 }}><Icon name="alert" />{err}</div></div>}

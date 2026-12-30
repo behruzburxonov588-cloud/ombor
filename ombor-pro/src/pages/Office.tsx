@@ -67,11 +67,11 @@ export function Activity() {
       setList((l) => before ? [...(l ?? []), ...r] : r); setMore(!!cut) } catch (e) { setList((l) => l ?? []); toast(errText(e), 'err') } finally { setBusy(false) }
   }
   useEffect(() => { if (role === 'owner') void load() }, [shop.id, role, many])
-  if (role !== 'owner') return <OwnerOnly title="Faoliyat tarixi" />
+  if (role !== 'owner') return <OwnerOnly title="Kim nima qildi" />
   const l = (list ?? []).filter((x) => !k || x.kind === k); let day = ''
   return (
     <>
-      <PageHead title="Faoliyat tarixi" sub="Kim, qachon, nima qilgan. Bu yozuvlarni hech kim o'chira olmaydi" back="/menyu" />
+      <PageHead title="Kim nima qildi" sub="Hamma ish yozib boriladi. Bu yozuvlarni hech kim o'chira olmaydi" back="/menyu" />
       <div className="seg-chips">{KINDS.map(([v, t]) => <button key={v} className={'chip' + (k === v ? ' on' : '')} aria-pressed={k === v} onClick={() => setK(v)}>{t}</button>)}</div>
       <section className="card">{!list ? <div className="skel" style={{ height: 200, margin: 16 }} /> : !l.length ? <Empty icon="clock" title="Yozuv yo'q" /> : l.map((x) => { const d = dateOf(x.created_at), h = d !== day; day = d; return <div key={x.id}>{h && <div className="ac-d num">{d}</div>}<div className="hm-r"><span className="ac-i"><Icon name={KINDS.find((y) => y[0] === x.kind)?.[2] ?? 'clock'} size={18} /></span><span className="hm-n"><b>{x.text}</b><small className="num">{timeOf(x.created_at)}{x.who ? `, ${x.who}` : ''}{x.at ? `, ${x.at}` : ''}</small></span>{x.amount != null && x.amount !== 0 && <b className="num">{x.amount < 0 ? '−' : ''}{money(Math.abs(x.amount))}</b>}</div></div> })}</section>
       {!!list?.length && more && <button className="btn sec" disabled={busy} onClick={() => void load(list[list.length - 1].created_at)}>{busy ? 'Yuklanmoqda…' : 'Eskiroqlarini ko\'rsatish'}</button>}
@@ -89,7 +89,7 @@ export function Backup() {
     try {
       const d = await api.backup(shop.id), t = new Date().toISOString()
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify({ dastur: 'Ombor Pro', sana: t, ...d })], { type: 'application/json' })); a.download = `ombor-pro-zaxira-${day}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 10000)
-      localStorage.setItem(KEY, t); setLast(t); toast('Zaxira nusxa yuklab olindi'); return true
+      localStorage.setItem(KEY, t); setLast(t); toast('Nusxa yuklab olindi'); return true
     } catch (e) { toast(errText(e), 'err'); return false } finally { setBusy(false) }
   }
   async function pickFile(f?: File) {
@@ -118,10 +118,10 @@ export function Backup() {
   async function pickAuto(name: string, d: Record<string, unknown>) { setChk(null); setFile({ name, d }); setTimeout(() => document.getElementById('tiklash')?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 50) }
   useEffect(() => { if (!file) return; let on = true; api.net.backupCheck(shop.id, file.d).then((l) => on && setChk({ l })).catch(() => {}); return () => { on = false } }, [file, shop.id])
   const old = last ? Math.floor((Date.now() - Date.parse(last)) / 86400000) : null
-  if (role !== 'owner') return <OwnerOnly title="Zaxira nusxa" />
+  if (role !== 'owner') return <OwnerOnly title="Ma'lumot nusxasi" />
   return (
     <>
-      <PageHead title="Zaxira nusxa" sub="Ma'lumotlaringizning o'zingizdagi nusxasi" back="/menyu" />
+      <PageHead title="Ma'lumot nusxasi" sub="Kompyuter buzilsa ham ma'lumotingiz yo'qolmaydi" back="/menyu" />
       <section className="card pad bk">
         <div className={'bk-s ' + (old == null || old > 30 ? 'warn' : 'ok')}><Icon name={old == null || old > 30 ? 'alert' : 'check'} /><span><b>{last ? `Oxirgi nusxa: ${dateOf(last)} ${timeOf(last)}` : 'Bu qurilmada hali nusxa olinmagan'}</b><small>{old == null ? 'Hozir bitta olib qo\'ying.' : old > 30 ? `${old} kun bo'lib qoldi, yangisini oling.` : 'Oyda bir marta yangilab turing.'}</small></span></div>
         <div className="bk-r"><div><h2>To'liq nusxa</h2><p>Tovar, savdo, qarz, to'lov, xarajat, smena va tarix. Hammasi bitta faylda.</p></div><button className="btn" disabled={busy} onClick={json}><Icon name="download" size={18} />{busy ? 'Tayyorlanmoqda…' : 'Yuklab olish'}</button></div>
@@ -178,13 +178,13 @@ const H: [string, string, string, React.ReactNode][] = [
   ['qarz', 'handcoin', 'Qarzga sotish va to\'lov olish', <ol><li>Kassada <b>Qarzga sotish</b> ni tanlang va mijozni belgilang.</li><li>Hozir bergan puli va qaytarish kunini yozing.</li><li>Pul olib kelganda <b>Qarzlar</b> bo'limida mijozni topib, <b>To'lov olish</b> ni bosing.</li><li>Adashib yozilgan to'lovni do'kon egasi mijoz daftaridan bekor qiladi. Yozuv tarixda qoladi.</li></ol>],
   ['kirim', 'in', 'Tovar kiritish', <ol><li><b>Ombor</b> → <b>Kirim</b> ni oching.</li><li>Shtrix-kodni skanerlang yoki nomini yozing, soni va narxini kiriting.</li><li>Kimdan olganingiz va qancha to'laganingizni yozing. Qolgani qarz bo'lib yoziladi.</li></ol>],
   ['filial', 'split', 'Filial bilan ishlash', <ol><li><b>Menyu</b> → <Link to="/filiallar">Filiallar</Link> da <b>Filial qo'shish</b> ni bosing: nomi, turi va manzilini yozing.</li><li>Qaysi filialda ishlayotganingiz tepada yozib turadi. Nomini bosib, boshqasiga o'tasiz.</li><li><b>Barcha filiallar</b> da faqat umumiy ko'rinish ochiladi. Sotish yoki pul yozish uchun bitta filialni tanlang.</li><li>Tarixi bor filial o'chmaydi: uni vaqtincha yopasiz yoki arxivga olasiz.</li></ol>],
-  ['otkazma', 'truck', "Filiallararo o'tkazma", <ol><li><Link to="/otkazma">O'tkazma</Link> da <b>Tovar jo'natish</b> ni bosing, qayerga va nima ketayotganini tanlang.</li><li>Jo'natilganda tovar birinchi filial qoldig'idan chiqadi va yo'lda deb turadi.</li><li>Boshqa filial kelganini sanab qabul qiladi: nechta keldi, nechta shikastlangan, nechta yetishmaydi.</li><li>Bu savdo emas, hisobotda tushum bo'lib ko'rinmaydi.</li></ol>],
+  ['otkazma', 'truck', "Filialga tovar jo'natish", <ol><li><Link to="/otkazma">O'tkazma</Link> da <b>Tovar jo'natish</b> ni bosing, qayerga va nima ketayotganini tanlang.</li><li>Jo'natilganda tovar birinchi filial qoldig'idan chiqadi va yo'lda deb turadi.</li><li>Boshqa filial kelganini sanab qabul qiladi: nechta keldi, nechta shikastlangan, nechta yetishmaydi.</li><li>Bu savdo emas, hisobotda tushum bo'lib ko'rinmaydi.</li></ol>],
   ['xodim', 'users', 'Xodim va ruxsatlar', <ol><li><Link to="/xodimlar">Xodimlar</Link> da <b>Xodim qo'shish</b> ni bosing: ismi, telefoni va paroli.</li><li>Lavozimini va qaysi filialda ishlashini belgilang.</li><li><b>Ruxsatlar</b> da kim nimani ko'rishi va qila olishini o'zgartirasiz.</li><li>Kim nima qilgani <Link to="/faoliyat">Faoliyat tarixi</Link> da turadi.</li></ol>],
   ['internet', 'alert', "Internet uzilsa", <ul><li>Kassa sahifasi ochiq bo'lsa, naqd va karta savdosini davom ettiring. Savdolar shu kompyuterda navbatda turadi, internet kelganda o'zi yoziladi.</li><li>Internet kelguncha sahifani yopmang va yangilamang, brauzer xotirasini tozalamang.</li><li>Qarzga va bonus bilan sotish uchun internet kerak.</li></ul>],
   ['printer', 'printer', 'Xprinter\'ni ulash', <><ol><li>Printerni tokka va USB orqali Windows kompyuterga ulang, qog'ozini soling.</li><li><a href={AGENT_FILE} download>Ombor Pro Print</a> dasturini yuklab oling va oching, «Ha» ni bosing. U soat yonida turadi va Windows bilan birga yonadi.</li><li><Link to="/menyu/printerlar">Printerlar</Link> sahifasida <b>Ulash</b> ni bosing, chiqqan oynada «Ha» ni bosing.</li><li><b>Sozlash</b> ni bosing: printerni, qog'oz o'lchamini tanlang va sinov chiqaring.</li></ol>
     <h3>Ishlamasa</h3><ul><li><b>Printer ulanmagan:</b> simi va tugmasini tekshiring, o'chirib yoqing.</li><li><b>Yozuv surilgan:</b> etiketka sozlamasida «O'ngga surish» va «Pastga surish» ni o'zgartiring.</li><li><b>Och chiqsa:</b> qoraligini oshiring.</li><li><b>Belgilar aralash chiqsa:</b> buyruq tilini «Windows drayveri» ga qaytaring.</li><li><b>Windows ogohlantirsa:</b> dastur hali imzolanmagan. «Batafsil» → «Baribir ishga tushirish» faqat faylni shu saytdan olgan bo'lsangiz.</li></ul></>],
   ['etiketka', 'tag', 'Narx yorlig\'i', <ol><li><b>Ombor</b> → <b>Etiketkalar</b> ni oching.</li><li>Tovarni bosing va sonini yozing. Ro'yxatda yo'q tovarni «O'zim yozaman» dan qo'shasiz.</li><li>Qog'oz o'lchamini tanlang va chiqaring. Qoldiqqa ta'sir qilmaydi.</li></ol>],
-  ['zaxira', 'download', 'Ma\'lumotni saqlash', <p>Do'kon egasi <Link to="/zaxira">Zaxira nusxa</Link> sahifasida har kuni o'zi olinadigan nusxalarni ko'radi, tekshiradi va shu kunga qaytara oladi. Oyda bir marta to'liq nusxani faylga ham yuklab oling.</p>],
+  ['zaxira', 'download', 'Ma\'lumotni saqlash', <p>Do'kon egasi <Link to="/zaxira">Ma'lumot nusxasi</Link> sahifasida har kuni o'zi olinadigan nusxalarni ko'radi, tekshiradi va shu kunga qaytara oladi. Oyda bir marta to'liq nusxani faylga ham yuklab oling.</p>],
 ]
 export function Help() {
   const loc = useLocation(), [open, setOpen] = useState(loc.hash.slice(1) || 'savdo')

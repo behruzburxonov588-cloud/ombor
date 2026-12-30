@@ -22,9 +22,9 @@ import { useFresh } from '../lib/fresh'
 import { Sub } from './Sub'
 import { WebBranches } from './Filial'
 
-const TABS = [['', 'Umumiy'], ['tovar', 'Mahsulotlar'], ['reklama', 'Reklama'], ['korinish', "Do'kon"], ['yetkazish', 'Yetkazish']] as const
+const TABS = [['', 'Umumiy'], ['tovar', 'Tovarlar'], ['reklama', 'Reklama'], ['korinish', "Do'kon haqida"], ['yetkazish', "Yetkazish va to'lov"]] as const
 // Kam kerak bo'ladigan uchtasi Umumiy sahifaning pastida turadi
-const REST = [['mijozlar', 'users', 'Mijozlar', "Kim buyurtma beradi, kimni bloklash kerak"], ['statistika', 'chart', 'Statistika', "Kirganlar, buyurtmalar, eng ko'p sotilganlar"], ['obuna', 'clock', 'Obuna', "Muddat va to'lov"]] as const
+const REST = [['mijozlar', 'users', 'Mijozlar', 'Kim buyurtma bergan'], ['statistika', 'chart', 'Statistika', "Necha kishi kirdi, nima ko'p sotildi"], ['obuna', 'clock', 'Obuna', "Muddat va to'lov"]] as const
 export interface P { a: WebAdmin; setA: (a: WebAdmin) => void }
 
 export function Online() {
@@ -36,7 +36,7 @@ export function Online() {
   if (!a) return <>{head}{err ? <div className="banner err"><Icon name="alert" /><span style={{ flex: 1 }}>{err}</span><button className="btn sec" onClick={load}>Qayta yuklash</button></div> : <div className="skel" style={{ height: 320 }} />}</>
   if (!a.store) return <>{head}<Start a={a} setA={setA} /></>
   return <>{head}
-    {!rest && <nav className="tabs on-tabs" aria-label="Onlayn do'kon bo'limlari">{TABS.map(([k, t]) => <button key={k} ref={(e) => { if (k === tab && k) e?.scrollIntoView({ block: 'nearest', inline: 'center' }) }} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setQ(k ? { b: k } : {}, { replace: true })}>{t}</button>)}</nav>}
+    {!rest && <nav className="tabs on-tabs" aria-label="Onlayn do'kon bo'limlari">{TABS.map(([k, t]) => <button key={k} className={tab === k ? 'on' : ''} aria-current={tab === k ? 'page' : undefined} onClick={() => setQ(k ? { b: k } : {}, { replace: true })}>{t}</button>)}</nav>}
     {tab === 'tovar' ? <Goods /> : tab === 'reklama' ? <Reklama a={a} setA={setA} /> : tab === 'korinish' ? <Look a={a} setA={setA} /> : tab === 'yetkazish' ? <Rules a={a} setA={setA} /> : tab === 'mijozlar' ? <People /> : tab === 'statistika' ? <Numbers /> : tab === 'obuna' ? <Sub a={a} setA={setA} reload={load} /> : <Main a={a} setA={setA} />}</>
 }
 
@@ -67,15 +67,16 @@ function Main({ a, setA }: P) {
     now.current = load; load() }, [shop.id])
   useFresh(() => now.current())
   const close = async (closed: boolean) => { try { setA(await api.web.save(shop.id, { closed, close_note: note })); toast(closed ? "Do'kon vaqtincha yopildi" : "Do'kon ochildi") } catch (e) { toast(errText(e), 'err') } }
-  const todo: [boolean, string, string][] = [[!!n, "Internetda sotiladigan tovarlarni tanlang", 'tovar'], [!!s.logo, "Logotip qo'ying", 'korinish'], [!!s.phone && !!s.address, 'Telefon va manzilni yozing', 'korinish'], [Object.keys(s.hours).length > 0, 'Ish vaqtini belgilang', 'korinish'], [s.banners.length > 0, "Birinchi reklamani qo'shing", 'reklama'], [s.conf.delivery, 'Yetkazib berishni sozlang', 'yetkazish']], left = todo.filter((x) => !x[0])
-  return <div className="on-c"><SubLine a={a} />
+  const todo: [boolean, string, string][] = [[!!n, "Internetda sotiladigan tovarlarni tanlang", 'tovar'], [!!s.phone && !!s.address, 'Telefon va manzilni yozing', 'korinish'], [!!s.logo, "Do'kon rasmini qo'ying", 'korinish'], [Object.keys(s.hours).length > 0, 'Ish vaqtini belgilang', 'korinish']], left = todo.filter((x) => !x[0])
+  const end = subEnd(a.store), days = end ? (Date.parse(end) - Date.now()) / 86400000 : 0, num = (v?: number) => (st ? v ?? 0 : '…')
+  return <div className="on-c">{(!live(a) || days < 7 || a.pending) && <SubLine a={a} />}
     {!!pl?.new && <Link to="/savdo/onlayn" className="hm-al warn"><Icon name="bell" /><span><b>{pl.new} ta yangi buyurtma javob kutyapti</b></span><Icon name="chev" size={18} /></Link>}
-    <div className="stats"><Stat icon="users" label="Bugun kirganlar" value={st?.visitors ?? 0} /><Stat icon="bag" label="Bugungi buyurtmalar" value={st?.orders ?? 0} sub={`${pl?.open ?? 0} tasi ochiq`} /><Stat icon="cash" tone="teal" label="Bugungi onlayn savdo" value={money(st?.revenue ?? 0)} sub="so'm" /><Link to="/onlayn?b=tovar" className="st-l"><Stat icon="box" label="Internetda" value={n ?? 0} sub="ta tovar" /></Link></div>
-    {n != null && left.length > 0 && <section className="card on-todo"><div className="sec-h"><h2>Do'konni tayyorlash</h2><span className="muted num">{todo.length - left.length} / {todo.length}</span></div>{todo.map(([ok, t, b]) => <Link key={t} to={'/onlayn?b=' + b} className={ok ? 'ok' : ''}><i>{ok && <Icon name="check" size={14} stroke={3} />}</i>{t}{!ok && <Icon name="chev" size={18} />}</Link>)}</section>}
-    <Share s={s} />
+    <Share s={s}><Switch on={!s.closed} set={(v) => close(!v)} t={s.closed ? "Do'kon yopiq" : "Do'kon ochiq"} s={s.closed ? "Mijoz tovarlarni ko'radi, lekin buyurtma bera olmaydi" : 'Mijozlar buyurtma bera oladi'} />
+      {s.closed && <label className="lb on-cn">Mijozga nima deb yozilsin<input className="fld" maxLength={200} placeholder="Masalan: 3-yanvargacha dam olamiz" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => { if (note !== (s.close_note ?? '')) close(true) }} /></label>}</Share>
+    {n != null && left.length > 0 && <section className="card on-todo"><div className="sec-h"><h2>Yana shularni qiling</h2></div>{left.map(([, t, b]) => <Link key={t} to={'/onlayn?b=' + b}><i />{t}<Icon name="chev" size={18} /></Link>)}</section>}
+    <div className="stats on-day"><Stat icon="users" label="Bugun kirganlar" value={num(st?.visitors)} /><Stat icon="bag" label="Bugungi buyurtmalar" value={num(st?.orders)} sub={pl?.open ? `${pl.open} tasi ochiq` : undefined} /><Stat icon="cash" tone="teal" label="Bugungi onlayn savdo" value={st ? money(st.revenue) : '…'} sub="so'm" /></div>
     <WebBranches />
-    <nav className="card on-lnk" aria-label="Boshqa bo'limlar">{REST.map(([b, ic, t, d]) => <Link key={b} to={'/onlayn?b=' + b}><Icon name={ic} size={22} /><span><b>{t}</b><small>{d}</small></span><Icon name="chev" size={18} /></Link>)}</nav>
-    <section className="card pad on-cl"><Switch on={s.closed} set={close} t="Vaqtincha yopish" s="Mijozlar tovarlarni ko'radi, lekin buyurtma bera olmaydi" /><label className="lb">Mijozlarga izoh<input className="fld" maxLength={200} placeholder="Masalan: 3-yanvargacha dam olamiz" value={note} onChange={(e) => setNote(e.target.value)} onBlur={() => { if (s.closed && note !== (s.close_note ?? '')) close(true) }} /></label></section></div>
+    <nav className="card on-lnk" aria-label="Boshqa bo'limlar">{REST.map(([b, ic, t, d]) => <Link key={b} to={'/onlayn?b=' + b}><i><Icon name={ic} size={20} /></i><span><b>{t}</b><small>{b === 'obuna' && live(a) && end ? leftText(end) : d}</small></span><Icon name="chev" size={18} /></Link>)}</nav></div>
 }
 
 function Numbers() {

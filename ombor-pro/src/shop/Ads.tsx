@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom'
 import { Icon } from '../components/Icon'
 import { money, qty as fq } from '../lib/format'
 import { useStore } from './ctx'
-import { Card, Pic, calm, fly, hasPic, pct } from './bits'
+import { Card, Pic, calm, fly, hasPic } from './bits'
 import { lookOf, running, seasonOf, untilText, type Look } from './season'
 import { Baubles, Falling, Garland, Gift, Seal, SeasonArt } from './Bezak'
+import { autoAds, placeOf, saves } from './auto'
 import type { Banner, ShopItem } from './types'
 
 const paint = (l: Look) => ({ '--bg': l.bg, '--ik': l.ink, '--acc': l.acc }) as CSSProperties
@@ -14,8 +15,6 @@ const Left = ({ d }: { d?: string | null }) => { const t = untilText(d); return 
 
 interface Slide { key: string; look: Look; title: string; text: string; to: string; btn: string; photo?: string | null; p?: ShopItem; fan?: ShopItem[]; art?: ReactNode; note?: ReactNode; fest?: boolean }
 const useTo = () => { const { slug } = useStore(), base = `/shop/${slug}`; return (b: Banner) => base + (b.product ? `/t/${b.product}` : b.cat ? `/katalog?k=${encodeURIComponent(b.cat)}` : '/katalog') }
-/** Eski bannerlarda joyi yozilmagan: birinchisi katta, qolgani kichik */
-const placeOf = (b: Banner, i: number) => b.place ?? (i ? 'kichik' : 'katta')
 
 /** Odam tegmaguncha o'zi suriladigan qator. Ko'rinmay turganda va yashirin sahifada to'xtaydi */
 function useSlider(n: number, ms: number) {
@@ -30,14 +29,14 @@ const Dots = ({ n, at, go }: { n: number; at: number; go: (i: number) => void })
 function useSlides(): Slide[] {
   const s = useStore(), { store, items, byId, slug } = s, to = useTo(), base = `/shop/${slug}`
   return useMemo(() => {
-    const out: Slide[] = store.banners.filter((b, i) => placeOf(b, i) === 'katta' && running(b)).map((b, i) => { const p = b.product ? byId.get(b.product) : undefined; return { key: 'e' + i, look: lookOf(b.look), title: b.title, text: b.text, to: to(b), btn: p ? "Tovarni ko'rish" : "Tovarlarni ko'rish", photo: b.photo ?? (p && hasPic(p) ? '' : null), p, note: <Left d={b.until} /> } })
+    const out: Slide[] = store.banners.filter((b, i) => placeOf(b, i) === 'katta' && running(b)).map((b, i) => { const p = b.product ? byId.get(b.product) : undefined; return { key: 'e' + i, look: lookOf(b.look), title: b.title, text: b.text || (b.title && p ? saves(p) : ''), to: to(b), btn: p ? "Tovarni ko'rish" : "Tovarlarni ko'rish", photo: b.photo ?? (p && hasPic(p) ? '' : null), p, art: !b.photo && !p && b.title && b.look === seasonOf().look ? <SeasonArt id={seasonOf().id} /> : undefined, note: <Left d={b.until} /> } })
     const c = store.conf, live = (items ?? []).filter((x) => x.has), pics = live.filter(hasPic), fest = c.season === 'off' ? null : seasonOf()
     // Egasi reklama qo'ymagan bo'lsa ham bosh sahifa bo'sh turmaydi. Faqat haqiqiy ma'lumot: narx, chegirma va do'kon sharti
-    if (c.ads_auto !== false && out.length < 2) {
-      if (fest) out.push({ key: 'fasl', look: lookOf(fest.look), title: fest.title, text: fest.text, to: base + '/katalog', btn: "Tovarlarni ko'rish", art: <SeasonArt id={fest.id} />, note: fest.count && <span className="ad-u"><Icon name="clock" size={15} stroke={2.2} />{fest.count}</span>, fest: true })
-      const best = [...live].filter((x) => x.old && hasPic(x) && !store.banners.some((b) => b.product === x.id)).sort((a, b) => pct(b) - pct(a))[0]
-      if (best) out.push({ key: 'arzon', look: lookOf('olov'), title: best.name[0].toUpperCase() + best.name.slice(1), text: `${pct(best)}% arzonroq: ${money(best.old! - best.price)} so'm tejaysiz`, to: `${base}/t/${best.id}`, btn: "Tovarni ko'rish", photo: best.photo ?? best.photos[0] ?? '', p: best })
-      if (c.delivery && (!c.fee || c.free_from) && !c.zones.length) out.push({ key: 'yetkazish', look: lookOf('tun'), title: 'Bepul yetkazamiz', text: c.fee ? `${money(c.free_from)} so'mdan boshlab bepul` : "Har qanday buyurtma uchun", to: base + '/katalog', btn: 'Buyurtma berish', art: <span className="ad-ic"><Icon name="truck" size={96} stroke={1.300} /></span> })
+    for (const x of autoAds(store.banners, c, live.filter(hasPic))) {
+      const p = x.product ? byId.get(x.product) : undefined, y = { key: x.key, look: lookOf(x.look), title: x.title, text: x.text }
+      if (p) out.push({ ...y, to: `${base}/t/${p.id}`, btn: "Tovarni ko'rish", photo: p.photo ?? p.photos[0] ?? '', p })
+      else if (x.key === 'fasl' && fest) out.push({ ...y, to: base + '/katalog', btn: "Tovarlarni ko'rish", art: <SeasonArt id={fest.id} />, note: x.count && <span className="ad-u"><Icon name="clock" size={15} stroke={2.2} />{x.count}</span>, fest: true })
+      else out.push({ ...y, to: base + '/katalog', btn: 'Buyurtma berish', art: <span className="ad-ic"><Icon name="truck" size={96} stroke={1.3} /></span> })
     }
     if (!out.length) out.push(store.banner ? { key: 'eski', look: lookOf(null), title: '', text: '', to: base + '/katalog', btn: '', photo: store.banner } : { key: 'ozi', look: lookOf(null), title: store.about ? store.welcome : store.name, text: store.about || store.welcome, to: base + '/katalog', btn: "Tovarlarni ko'rish", fan: pics.sort((a, b) => Number(b.featured) - Number(a.featured) || b.pop - a.pop).slice(0, 3) })
     return out.slice(0, 5)

@@ -120,19 +120,19 @@ export function CategoriesPage() {
     if (!edit) return
     const name = edit.name.trim()
     if (!name) return toast('Nomini yozing', 'err')
-    if (kind.cats.some((c) => c.id !== edit.id && c.label.toLowerCase() === name.toLowerCase())) return toast('Bunday kategoriya bor', 'err')
+    if (kind.cats.some((c) => c.id !== edit.id && c.label.toLowerCase() === name.toLowerCase())) return toast('Bunday tur bor', 'err')
     const id = edit.id || 'c' + Date.now().toString(36)
     void store([...own.filter((c) => c.id !== id), { id, name }], 'Saqlandi')
   }
   return (
     <>
       <ProductsHeader sub="Tovarlarni guruhlash: kassada tez topiladi" />
-      {owner && <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ id: '', name: '' })}><Icon name="plus" size={18} />Yangi kategoriya</button>}
+      {owner && <button className="btn" style={{ alignSelf: 'flex-start' }} onClick={() => setEdit({ id: '', name: '' })}><Icon name="plus" size={18} />Yangi tur</button>}
       <div className="cg">{kind.cats.map((c) => <div className="card cg-c" key={c.id}><i><Icon name="folder" /></i><div><b>{c.label}</b><small className="num">{count(c.id)} ta tovar</small></div>
-        {owner && <><button className="qb" aria-label={c.label + ' nomini o\'zgartirish'} onClick={() => setEdit({ id: c.id, name: c.label })}><Icon name="edit" size={16} /></button>{!built.includes(c.id) && <button className="qb" disabled={busy} aria-label={c.label + " ni o'chirish"} onClick={() => count(c.id) ? toast(`Avval ichidagi ${count(c.id)} ta tovarni boshqa kategoriyaga o'tkazing`, 'err') : void ask({ title: `"${c.label}" o'chirilsinmi?`, ok: "O'chirish", danger: true }).then((y) => { if (y) void store(own.filter((x) => x.id !== c.id), "O'chirildi") })}><Icon name="trash" size={16} /></button>}</>}</div>)}</div>
-      {!kind.cats.length && <div className="card"><Empty icon="folder" title="Hali kategoriya yo'q" text={owner ? 'Masalan: Ichimliklar, Shirinliklar.' : undefined} /></div>}
-      {none > 0 && kind.cats.length > 0 && <p className="muted sh-t num">{none} ta tovar kategoriyasiz. <Link to="/mahsulotlar">Mahsulotlar</Link> ro'yxatida belgilab, birdan o'tkazsangiz bo'ladi.</p>}
-      {edit && <Sheet title={edit.id ? 'Nomini o\'zgartirish' : 'Yangi kategoriya'} onClose={() => setEdit(null)} onSubmit={save} foot={<><button type="button" className="btn sec" onClick={() => setEdit(null)}>Bekor</button><button className="btn" disabled={busy}>Saqlash</button></>}><label className="lb">Nomi<input className="fld" autoFocus maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label></Sheet>}
+        {owner && <><button className="qb" aria-label={c.label + ' nomini o\'zgartirish'} onClick={() => setEdit({ id: c.id, name: c.label })}><Icon name="edit" size={16} /></button>{!built.includes(c.id) && <button className="qb" disabled={busy} aria-label={c.label + " ni o'chirish"} onClick={() => count(c.id) ? toast(`Avval ichidagi ${count(c.id)} ta tovarni boshqa turga o'tkazing`, 'err') : void ask({ title: `"${c.label}" o'chirilsinmi?`, ok: "O'chirish", danger: true }).then((y) => { if (y) void store(own.filter((x) => x.id !== c.id), "O'chirildi") })}><Icon name="trash" size={16} /></button>}</>}</div>)}</div>
+      {!kind.cats.length && <div className="card"><Empty icon="folder" title="Hali tur qo'shilmagan" text={owner ? 'Masalan: Ichimliklar, Shirinliklar.' : undefined} /></div>}
+      {none > 0 && kind.cats.length > 0 && <p className="muted sh-t num">{none} ta tovarning turi belgilanmagan. <Link to="/mahsulotlar">Mahsulotlar</Link> ro'yxatida belgilab, birdan o'tkazsangiz bo'ladi.</p>}
+      {edit && <Sheet title={edit.id ? 'Nomini o\'zgartirish' : 'Yangi tur'} onClose={() => setEdit(null)} onSubmit={save} foot={<><button type="button" className="btn sec" onClick={() => setEdit(null)}>Bekor</button><button className="btn" disabled={busy}>Saqlash</button></>}><label className="lb">Nomi<input className="fld" autoFocus maxLength={40} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></label></Sheet>}
     </>
   )
 }

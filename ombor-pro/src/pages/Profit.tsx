@@ -7,9 +7,8 @@ import { useShop } from '../session'
 import { Thumb } from '../components/Thumb'
 import { usePhotos } from '../lib/photos'
 import { Icon } from '../components/Icon'
-import { v2On } from '../lib/plan'
 import { useFresh } from '../lib/fresh'
-import { ProfitTabs } from '../v2/Staff'
+import { ReportTabs } from '../components/ReportTabs'
 
 type Period = 'today' | 'yesterday' | 'week' | 'month' | 'prev'
 const PERIODS: [Period, string][] = [['today', 'Bugun'], ['yesterday', 'Kecha'], ['week', '7 kun'], ['month', 'Shu oy'], ['prev', "O'tgan oy"]]
@@ -52,10 +51,10 @@ export function Profit() {
     <>
       <div className="head">
         <Link className="back" to="/menyu" aria-label="Orqaga"><Icon name="back" size={22} /></Link>
-        <div><h1>Foyda</h1><div className="muted" style={{ marginTop: 4 }}>Savdo, undan chiqqan xarajatlar va tovardan qolgan foyda</div></div>
-        {v2On(shop) && <ProfitTabs on="foyda" />}
+        <div><h1>Hisobotlar</h1><div className="muted" style={{ marginTop: 4 }}>Savdo, undan chiqqan xarajatlar va tovardan qolgan foyda</div></div>
         <nav className="tabs sp" aria-label="Davr">{PERIODS.map(([k, l]) => <button key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{l}</button>)}</nav>
       </div>
+      <ReportTabs />
       {err && <div className="banner err">{err}</div>}
 
       {blind.length > 0 && <div className="banner"><Icon name="alert" /><span>{blind.length} ta tovarning kelish narxi yozilmagan ({blind.slice(0, 3).map((i) => i.name).join(', ')}{blind.length > 3 ? ' va boshqalar' : ''}). Foyda haqiqiydan katta chiqyapti.</span></div>}
@@ -101,7 +100,7 @@ export function Profit() {
         <div style={{ padding: '16px 20px', borderBottom: '1px solid var(--line)' }}><h2 style={{ margin: 0 }}>Qaysi tovardan qancha foyda</h2></div>
         {!rep?.items.length ? <div className="empty"><Icon name="box" size={28} />Bu davrda sotuv yo'q</div> : (
           <div className="scroll-x"><table className="tbl stack">
-            <thead><tr><th>Mahsulot</th><th style={{ textAlign: 'right' }}>Sotildi</th><th style={{ textAlign: 'right' }}>Sotuv</th><th style={{ textAlign: 'right' }}>Tannarx</th><th style={{ textAlign: 'right' }}>Foyda</th></tr></thead>
+            <thead><tr><th>Mahsulot</th><th style={{ textAlign: 'right' }}>Sotildi</th><th style={{ textAlign: 'right' }}>Sotuv</th><th style={{ textAlign: 'right' }}>Olingan narxi</th><th style={{ textAlign: 'right' }}>Foyda</th></tr></thead>
             <tbody>{rep.items.map((i) => (
               <tr key={i.name + i.unit}><td className="c-main"><span className="nm-ph"><Thumb p={photo(i.name)} size={36} /><b>{i.name}</b></span></td><td className="num" data-l="sotildi" style={{ textAlign: 'right' }}>{qty(i.qty, i.unit)}</td>
                 <td className="num" data-l="sotuv" style={{ textAlign: 'right' }}>{money(i.revenue)}</td><td className="num muted c-hide" style={{ textAlign: 'right' }}>{money(i.cost)}</td>

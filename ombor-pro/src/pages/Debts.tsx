@@ -3,14 +3,13 @@ import { useSearchParams } from 'react-router-dom'
 import { api, errText } from '../lib/api'
 import type { ContactKind, LedgerRow } from '../lib/types'
 import { dmy, planOf } from '../lib/installment'
-import { loadDebts, loadDebtsAll, STATE, type DebtData, type Debtor, type DebtState } from '../lib/debt'
+import { loadDebts, loadDebtsAll, type DebtData, type Debtor, type DebtState } from '../lib/debt'
 import { dateOf, formatPhone, initials, matchPerson, money, parseMoney, phoneDigits, qty, timeOf, tint } from '../lib/format'
 import { autoPrint } from '../lib/printer'
 import { PAY_NAME } from '../lib/pay'
 import { useShop } from '../session'
 import { useKept } from '../lib/kept'
 import { Icon } from '../components/Icon'
-import { Stat } from '../components/Stat'
 import { Empty } from '../components/Empty'
 import { Sheet } from '../components/Sheet'
 import { ContactForm } from '../components/ContactForm'
@@ -18,22 +17,20 @@ import { addDays, DueField } from '../components/DueField'
 import { printDebt, printPay } from '../components/Receipt'
 import { useFresh } from '../lib/fresh'
 import { useToast } from '../components/Toast'
+import { Count } from '../components/Count'
 import { Mini } from '../shop/Bezak'
 import { useGo } from '../net/Switch'
 import { canDo } from '../net/types'
 
-type Filter = 'all' | 'active' | 'today' | 'late' | 'part' | 'closed'
+type Filter = 'active' | 'today' | 'late' | 'all'
 const FILTERS: [Filter, string, (d: Debtor) => boolean][] = [
-  ['all', 'Barchasi', () => true],
-  ['active', 'Faol', (d) => d.c.balance > 0],
-  ['today', 'Bugun', (d) => d.today > 0],
-  ['late', "Muddati o'tgan", (d) => d.late > 0],
-  ['part', "Qisman to'langan", (d) => d.c.balance > 0 && d.pct > 0],
-  ['closed', "To'liq yopilgan", (d) => d.state === 'closed'],
+  ['active', 'Qarzi bor', (d) => d.c.balance > 0],
+  ['today', 'Bugun beradi', (d) => d.today > 0],
+  ['late', 'Kechikkan', (d) => d.late > 0],
+  ['all', 'Hammasi', () => true],
 ]
 const ORDER: DebtState[] = ['late', 'today', 'part', 'active', 'closed', 'none']
 const Face = ({ d, size = 46 }: { d: Debtor; size?: number }) => <span className="dbt-av" style={{ background: tint(d.c.name), width: size, height: size, fontSize: size / 2.9 }}>{d.c.photo_url ? <img src={d.c.photo_url} alt="" /> : initials(d.c.name)}</span>
-const State = ({ s }: { s: DebtState }) => <span className={'tag ' + STATE[s][1]}>{STATE[s][0]}</span>
 
 export function Debts() {
   const { shop, all, branches } = useShop(), go = useGo()
@@ -44,7 +41,7 @@ export function Debts() {
   const [data, setData] = useState<DebtData | null>(null)
   const [err, setErr] = useState('')
   const [q, setQ] = useKept(shop.id + 'qarz-q', '')
-  const [f0, setF] = useKept<Filter>(shop.id + 'qarz-f', 'active'), [url, setUrl] = useState(sp.get('f') as Filter | null), f = url ?? f0
+  const [f0, setF] = useKept<Filter>(shop.id + 'qarz-f', 'active'), [url, setUrl] = useState(sp.get('f') as Filter | null), f1 = url ?? f0, f = FILTERS.some((x) => x[0] === f1) ? f1 : 'active'
   const [form, setForm] = useState<string | null>(null), [pick, setPick] = useState<'add' | 'pay' | null>(null), [act, setAct] = useState<{ d: Debtor; k: 'add' | 'pay' } | null>(null)
   const openId = sp.get('id')
   const cust = kind === 'customer'
@@ -64,32 +61,26 @@ export function Debts() {
   return (
     <>
       <div className="head dbt-h">
-        <div><h1>Qarzlar<Mini n={1} /></h1><div className="sub">{cust ? 'Kim qancha qarz va qachon qaytaradi' : "Yetkazib beruvchilarga qancha to'lashimiz kerak"}</div></div>
+        <div><h1>Qarzlar<Mini n={1} /></h1><div className="sub">{cust ? 'Mijozlar sizga qancha berishi kerak' : 'Tovar olib kelganlarga siz qancha berishingiz kerak'}</div></div>
         <div className="head-acts">
-          <nav className="tabs"><button className={cust ? 'on' : ''} onClick={() => setKind('customer')}>Mijozlar</button><button className={!cust ? 'on' : ''} onClick={() => setKind('supplier')}>Yetkazib beruvchilar</button></nav>
+          <nav className="tabs" aria-label="Kimning qarzi"><button className={cust ? 'on' : ''} onClick={() => setKind('customer')}>Bizga qarz</button><button className={!cust ? 'on' : ''} onClick={() => setKind('supplier')}>Biz qarzmiz</button></nav>
         </div>
       </div>
-      {!all && <div className="dbt-do">
-        <button className="btn ok" disabled={!data?.count} onClick={() => setPick('pay')}><Icon name="cash" size={20} />{cust ? "To'lov olish" : "To'lash"}</button>
-        <button className="btn" disabled={!data} onClick={() => setPick('add')}><Icon name="plus" size={20} />Yangi qarz</button>
-        <button className="btn sec" onClick={() => setForm('')}><Icon name="user" size={20} />{cust ? 'Yangi mijoz' : 'Yangi hamkor'}</button>
-      </div>}
       {err && <div className="banner err"><Icon name="alert" /><span style={{ flex: 1 }}>{err}</span><button className="btn sec" onClick={() => void load()}>Qayta yuklash</button></div>}
-      <div className="stats dbt-stats">
-        <Stat icon="handcoin" tone={data?.total ? 'red' : 'teal'} label="Jami qarzdorlik" value={money(data?.total ?? 0)} sub="so'm" />
-        <Stat icon="users" label={cust ? 'Qarzdorlar soni' : 'Kimlarga qarzmiz'} value={data?.count ?? 0} sub={`jami ${list.length} ta`} />
-        {cust && <Stat icon="calendar" tone="gold" label="Bugun olinadigan" value={money(data?.today ?? 0)} sub="so'm" />}
-        {cust && <Stat icon="alert" tone={data?.late ? 'red' : 'teal'} label="Muddati o'tgan" value={money(data?.late ?? 0)} sub={data?.lateCount ? `${data.lateCount} ta mijoz` : "Kechikkan yo'q"} />}
-        <Stat icon="cash" tone="teal" label={cust ? 'Bugun qaytarilgan' : "Bugun to'landi"} value={money(data?.paidToday ?? 0)} sub="so'm" />
-      </div>
-      <div className="toolbar dbt-bar">
-        <span className="search grow"><Icon name="search" /><input className="fld" placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" /></span>
-        <div className="seg-chips">{FILTERS.filter(([k]) => cust || (k !== 'today' && k !== 'late')).map(([k, l, fn]) => <button key={k} className={'chip' + (f === k ? ' on' : '') + (k === 'late' && data?.lateCount ? ' hot' : '')} aria-pressed={f === k} onClick={() => { setUrl(null); setF(k) }}>{l} <span className="num">{list.filter(fn).length}</span></button>)}</div>
-      </div>
+      <section className={'card dbt-now' + (data?.late ? ' late' : '')}>
+        <div className="dn-sum"><small>{cust ? 'Mijozlar qarzi' : 'Bizning qarzimiz'}</small><b className="num">{data ? <Count n={data.total} /> : '…'} <span>so'm</span></b>
+          <p className="num">{!data ? '' : !data.count ? (cust ? 'Hozir hech kim qarz emas' : "Hech kimga qarzingiz yo'q") : `${data.count} ta ${cust ? 'mijoz' : 'odam'}`}{!!data?.paidToday && <em>{cust ? 'Bugun qaytarildi' : "Bugun to'landi"}: {money(data.paidToday)}</em>}</p></div>
+        {cust && !!(data?.late || data?.today) && <div className="dn-due">{!!data.late && <button className="bad" onClick={() => { setUrl(null); setF('late') }}><small>Kechikkan, {data.lateCount} ta</small><b className="num">{money(data.late)}</b></button>}{!!data.today && <button className="warn" onClick={() => { setUrl(null); setF('today') }}><small>Bugun beradi</small><b className="num">{money(data.today)}</b></button>}</div>}
+        {!all && <div className="dn-do">{!!data?.count && <button className="btn ok" onClick={() => setPick('pay')}><Icon name="cash" size={20} />{cust ? "To'lov olish" : "To'lash"}</button>}<button className="btn" disabled={!data} onClick={() => setPick('add')}><Icon name="plus" size={20} />Qarz yozish</button></div>}
+      </section>
+      {list.length > 0 && <div className="toolbar dbt-bar">
+        {list.length > 5 && <span className="search grow"><Icon name="search" /><input className="fld" placeholder="Ism yoki telefon" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Qidirish" /></span>}
+        <div className="seg-chips">{FILTERS.map(([k, l, fn]) => [k, l, list.filter(fn).length] as const).filter(([k, , n]) => k === 'all' || k === 'active' || k === f || (cust && n > 0)).map(([k, l, n]) => <button key={k} className={'chip' + (f === k ? ' on' : '') + (k === 'late' && n ? ' hot' : '')} aria-pressed={f === k} onClick={() => { setUrl(null); setF(k) }}>{l} <span className="num">{n}</span></button>)}</div>
+      </div>}
       {!data && !err ? <div className="dbt-grid">{[0, 1, 2, 3].map((i) => <div key={i} className="card dbt-c skel" />)}</div>
-        : !shown.length ? !err && <div className="card">{list.length ? <Empty icon="check" title={q ? 'Topilmadi' : f === 'late' ? "Kechikkan qarz yo'q" : "Bu ro'yxat bo'sh"} />
+        : !shown.length ? !err && <div className="card">{list.length ? <Empty icon="check" title={q ? 'Topilmadi' : f === 'late' ? "Kechikkan qarz yo'q" : f === 'today' ? "Bugun qaytaradigan odam yo'q" : 'Hamma qarz yopilgan'} text={!q && f === 'active' ? "Oldin qarz bo'lganlarni «Hammasi» dan ko'rasiz." : undefined} />
           : <Empty icon="handcoin" title={cust ? "Qarzdor mijoz yo'q" : "Yetkazib beruvchilar yo'q"} text={cust ? 'Kassada «Qarzga sotish» bilan sotsangiz, mijoz va uning qarzi shu yerda chiqadi.' : "Tovar qabul qilganda to'lanmagan pul shu yerda qarz bo'lib turadi."} />}</div>
-          : <div className="dbt-grid">{shown.map((d) => <Card key={d.c.id} d={d} cust={cust} onOpen={() => d.shop ? go(d.shop.id, '/qarzlar?id=' + d.c.id + (cust ? '' : '&kim=yetkazib')) : open(d.c.id)} onPay={d.shop && (() => go(d.shop!.id, '/qarzlar?id=' + d.c.id + '&tolov=1' + (cust ? '' : '&kim=yetkazib')))} onDone={load} />)}</div>}
+          : <div className="dbt-grid" key={f}>{shown.map((d) => <Card key={d.c.id} d={d} cust={cust} onOpen={() => d.shop ? go(d.shop.id, '/qarzlar?id=' + d.c.id + (cust ? '' : '&kim=yetkazib')) : open(d.c.id)} onPay={d.shop && (() => go(d.shop!.id, '/qarzlar?id=' + d.c.id + '&tolov=1' + (cust ? '' : '&kim=yetkazib')))} onDone={load} />)}</div>}
       {sel && !all && <Profile key={sel.c.id} d={sel} cust={cust} pay={!!sp.get('tolov')} onClose={() => open(null)} onEdit={() => setForm(sel.c.id)} onDone={load} />}
       {openId && data && !sel && !err && <Gone onSeen={() => { toast(cust ? 'Mijoz topilmadi' : 'Topilmadi', 'err'); open(null) }} />}
       {pick && <PickPerson list={list} pay={pick === 'pay'} cust={cust} onClose={() => setPick(null)} onNew={() => { setPick(null); setForm('') }} onPick={(d) => { setAct({ d, k: pick }); setPick(null) }} />}
@@ -120,13 +111,12 @@ function Card({ d, cust, onOpen, onPay, onDone }: { d: Debtor; cust: boolean; on
       <button className="dbt-open" onClick={onOpen} aria-label={d.c.name + ' daftari'}>
         <Face d={d} />
         <span className="dbt-n"><b>{d.c.name}</b><small className="num">{formatPhone(d.c.phone) || "telefon yo'q"}{d.shop ? `, ${d.shop.name}` : ''}</small></span>
-        <State s={d.state} />
       </button>
       {has && <>
         <div className="dbt-sum num"><b>{money(d.c.balance)}</b><span>so'm</span>{due && <em className={due[0]}>{due[1]}</em>}</div>
-        <div className="dbt-bar2" role="img" aria-label={`${d.pct}% qaytarilgan`}><i style={{ width: d.pct + '%' }} /></div>
+        {d.pct > 0 && <div className="dbt-bar2" role="img" aria-label={`${d.pct}% qaytarilgan`}><i style={{ width: d.pct + '%' }} /></div>}
       </>}
-      <div className="dbt-meta num"><span>{d.last ? <>Oxirgi to'lov {dateOf(d.last.at)}, {money(d.last.amount)}</> : has ? "Hali to'lov qilmagan" : "Qarzi yo'q"}</span>{has && <span>{d.pct}%</span>}</div>
+      <div className="dbt-meta num"><span>{d.last ? <>Oxirgi to'lov {dateOf(d.last.at)}, {money(d.last.amount)}</> : has ? "Hali to'lov qilmagan" : "Qarzi yo'q"}</span>{has && d.pct > 0 && <span>{d.pct}% qaytardi</span>}</div>
       {has && <div className="dbt-acts"><button className="btn" onClick={() => onPay ? onPay() : setPay(true)}><Icon name="cash" size={18} />{cust ? "To'lov olish" : "To'lash"}</button>{d.c.phone && <a className="btn sec" href={'tel:+' + phoneDigits(d.c.phone)} aria-label={d.c.name + "ga qo'ng'iroq qilish"}><Icon name="phone" size={18} /></a>}</div>}
       {pay && <PaySheet d={d} cust={cust} onClose={() => setPay(false)} onDone={onDone} />}
     </article>
