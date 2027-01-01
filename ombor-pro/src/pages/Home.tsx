@@ -9,7 +9,7 @@ import { tashkentToday } from '../lib/plan'
 import { useShop } from '../session'
 import { addDays } from '../components/DueField'
 import { daysOf } from '../components/PeriodBar'
-import { BarChart } from '../components/Chart'
+import { BarChart, short } from '../components/Chart'
 import { Icon } from '../components/Icon'
 import { Falling, Garland, SeasonArt } from '../shop/Bezak'
 import { seasonOf } from '../shop/season'
@@ -59,6 +59,8 @@ function ShopHome() {
   const chart = useMemo(() => daysOf(addDays(-13, today), today).map((d) => { const r = by.get(d), w = new Date(d + 'T12:00:00'); return { key: d, label: `${WD[w.getDay()]} ${w.getDate()}`, full: `${WL[w.getDay()]}, ${w.getDate()}-${MO[w.getMonth()]}`, value: r?.[metric] ?? 0, sub: `${r?.checks ?? 0} ta chek` } }), [by, metric, today])
   const low = (items ?? []).filter((p) => p.stock <= p.min_stock).sort((a, b) => a.stock - b.stock)
   const value = (items ?? []).reduce((a, p) => a + Math.max(0, p.stock) * (buy ? p.buy_price : p.sell_price), 0)
+  // Grafik ustidagi xulosa: faqat savdo bo'lgan kunlardan
+  const on = chart.filter((c) => by.get(c.key)?.checks), total = chart.reduce((a, c) => a + c.value, 0), avg = on.length > 1 ? total / on.length : 0, top = on.length > 1 ? on.reduce((a, c) => (c.value > a.value ? c : a)) : null
   const diff = was?.revenue && now?.revenue ? Math.round(((now?.revenue ?? 0) - was.revenue) / was.revenue * 100) : null
   const fest = seasonOf()
   const quick: [string, string, string][] = [...(can('stock') ? [['/mahsulotlar/qabul', 'in', 'Tovar kirimi'] as [string, string, string]] : []), ...(prof ? [['/xarajat', 'wallet', 'Xarajat yozish'] as [string, string, string]] : []), ['/savdo/cheklar', 'receipt', 'Cheklar']]
@@ -74,6 +76,7 @@ function ShopHome() {
           <div className="hm-hs num">
             <span>{now?.checks ?? 0} ta chek</span>
             {diff != null && <span className={diff >= 0 ? 'up' : 'dn'}><Icon name={diff >= 0 ? 'up' : 'down'} size={15} />Kechagidan {Math.abs(diff)}% {diff >= 0 ? "ko'p" : 'kam'}</span>}
+            {diff == null && !!was?.revenue && <span>Kecha {money(was.revenue)} so'm</span>}
           </div>
           <Link to="/savdo" className="btn big"><Icon name="register" />Kassani ochish</Link>
         </section>
@@ -89,9 +92,16 @@ function ShopHome() {
       {!!web?.new && <Link to="/savdo/onlayn" className="hm-al warn"><Icon name="bag" /><span><b className="num">{web.new} ta yangi onlayn buyurtma javob kutyapti.</b></span><Icon name="chev" size={18} /></Link>}
       {sub?.store && !sub.pending && !sub.store.canceled_at && end && (dead ? Date.parse(end) > Date.now() - 7 * 86400000 : Date.parse(end) < Date.now() + 3 * 86400000) && <Link to="/onlayn?b=obuna" className={'hm-al ' + (dead ? 'bad' : 'warn')}><Icon name="clock" /><span><b>{dead ? "Onlayn do'kon muddati tugadi, yangi buyurtma olinmayapti." : `Onlayn do'kon: ${leftText(end)}.`}</b> {dead ? "To'lab, qayta yoqing" : 'Uzaytirish'}</span><Icon name="chev" size={18} /></Link>}
       {!!debts && (debts.late > 0 || debts.today > 0) && <Link to={'/qarzlar?f=' + (debts.late > 0 ? 'late' : 'today')} className={'hm-al ' + (debts.late > 0 ? 'bad' : 'warn')}><Icon name="bell" /><span>{debts.late > 0 && <b className="num">{money(debts.late)} so'm qarzning muddati o'tgan. </b>}{debts.today > 0 && <b className="num">Bugun {money(debts.today)} so'm qaytishi kerak.</b>}</span><Icon name="chev" size={18} /></Link>}
-      {rep && <section className="card pad">
+      {rep && <section className="card hm-c">
         <div className="hm-h"><h2>Oxirgi 14 kun</h2>{prof && <div className="seg2">{(['revenue', 'profit'] as const).map((m) => <button key={m} aria-pressed={metric === m} className={metric === m ? 'on' : ''} onClick={() => setMetric(m)}>{m === 'revenue' ? 'Savdo' : 'Foyda'}</button>)}</div>}</div>
-        {days ? <BarChart data={chart} name={metric === 'revenue' ? 'Kunlik savdo' : 'Kunlik foyda'} /> : <div className="skel" style={{ height: 240 }} />}
+        {days ? <div className="hm-cb">
+          {on.length > 0 && <dl className="hm-sum num">
+            <div><dt>{metric === 'revenue' ? 'Jami savdo' : 'Jami foyda'}</dt><dd><Count n={total} /> <small>so'm</small></dd></div>
+            {avg > 0 && <div><dt><i />Bir kunda o'rtacha</dt><dd>{short(avg)}</dd></div>}
+            {top && top.value > 0 && <div><dt>Eng yaxshi kun</dt><dd>{short(top.value)}<small>{top.full.toLowerCase()}</small></dd></div>}
+          </dl>}
+          <BarChart data={chart} name={metric === 'revenue' ? 'Kunlik savdo' : 'Kunlik foyda'} now={today} avg={avg} />
+        </div> : <div className="skel" style={{ height: 240 }} />}
       </section>}
       {(!!sales?.length || !!low.length) && <div className="hm-2">
         {!!sales?.length && <section className="card">
@@ -102,7 +112,7 @@ function ShopHome() {
         {!!low.length && <section className="card">
           <div className="sec-h"><h2>Kam qolgan tovarlar</h2><Link to="/mahsulotlar/qoldiq?f=low">Hammasi</Link></div>
           {low.slice(0, 6).map((p) => (
-            <div className="hm-r" key={p.id}><Thumb p={p} size={38} /><span className="hm-n"><b>{p.name}{p.size ? ' ' + p.size : ''}</b><small className="num">kamida {qty(p.min_stock, p.unit)} bo'lsin</small></span><span className={'tag num ' + (p.stock <= 0 ? 'bad' : 'warn')}>{p.stock <= 0 ? 'Tugagan' : qty(p.stock, p.unit)}</span></div>))}
+            <div className="hm-r" key={p.id}><Thumb p={p} size={42} /><span className="hm-n"><b>{p.name}{p.size ? ' ' + p.size : ''}</b><small className="num">kamida {qty(p.min_stock, p.unit)} bo'lsin</small>{p.min_stock > 0 && <i className={'hm-lv' + (p.stock <= 0 ? ' no' : '')} aria-hidden><i style={{ width: `${Math.max(0, Math.min(1, p.stock / p.min_stock)) * 100}%` }} /></i>}</span><span className={'tag num ' + (p.stock <= 0 ? 'bad' : 'warn')}>{p.stock <= 0 ? 'Tugagan' : qty(p.stock, p.unit)}</span></div>))}
         </section>}
       </div>}
     </>

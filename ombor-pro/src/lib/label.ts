@@ -59,8 +59,8 @@ export function labelHtml(i: LabelItem, shopName: string, p: LabelPrefs) {
   </div>`
 }
 
-export function printLabels(list: { item: LabelItem; n: number }[], shopName: string, p: LabelPrefs, profile?: Profile) {
+export function printLabels(list: { item: LabelItem; n: number }[], shopName: string, p: LabelPrefs, profile?: Profile, quiet?: 'etiketka') {
   const total = list.reduce((a, x) => a + x.n, 0)
-  return printLabelPages(LABEL_CSS, list.map(({ item, n }) => ({ html: labelHtml(item, shopName, p), n })), p.w, p.h, `${total} ta etiketka`, profile)
+  return printLabelPages(LABEL_CSS, list.map(({ item, n }) => ({ html: labelHtml(item, shopName, p), n })), p.w, p.h, `${total} ta etiketka`, profile, quiet)
 }
 export const TEST_LABEL: LabelItem = { name: 'Sinov etiketkasi', price: 25000, code: '2000000000008' }

@@ -41,7 +41,7 @@ export function presetFor(k: PrintKind, x: { name: string; lang?: string; direct
   const dpi = x.dpi >= 280 ? 300 : 203
   if (!x.direct) return { printer: x.name, dpi, mode: 'driver' }
   const mode = (x.lang || (k === 'chek' ? 'escpos' : 'tspl')) as PrintMode
-  return { printer: x.name, dpi, mode, ...(k === 'chek' && mode === 'escpos' ? { paper: /58/.test(x.name) ? 58 as const : 80 as const, cut: true } : {}) }
+  return { printer: x.name, dpi, mode, ...(k !== 'chek' ? {} : mode === 'escpos' ? { paper: /58/.test(x.name) ? 58 as const : 80 as const, cut: true } : { paper: 'etk' as const }) }
 }
 /** Hali hech narsa tanlanmagan bo'lsa va mos printer bitta bo'lsa, o'zi sozlanadi.
  *  Printer qotib turganda nomsiz ("Printer (USB)") tanlangan bo'lsa, tuzalgach haqiqiy nomiga o'tadi. */
@@ -55,7 +55,27 @@ export function autoSetup(list: { name: string; lang?: string; direct?: boolean;
 
 /** Chek qaysi printerdan chiqadi: etiketka qog'ozi tanlansa, etiketka printeridan */
 export const printerFor = (k: PrintKind, p = getProfile(k)): PrintKind => (k === 'chek' && p.paper === 'etk' ? 'etiketka' : k)
-export const configured = (k: PrintKind) => !!getProfile(printerFor(k)).printer
+/** Chek etiketka qog'ozidan chiqsa: etiketka printeri sozlanmagan bo'lsa, chek uchun tanlangan printerning o'zi ishlatiladi */
+export function viaLabel(p = getProfile('chek')): Profile {
+  const e = getProfile('etiketka')
+  return e.printer ? e : { ...e, printer: p.printer, mode: p.mode, dpi: p.dpi, density: p.density }
+}
+export const configured = (k: PrintKind) => !!(printerFor(k) === k ? getProfile(k) : viaLabel()).printer
+
+/** Muammo nomi va uni tuzatish qadamlari. Matn printer dasturidan keladi */
+export function trouble(text: string): { title: string; steps: string[] } {
+  const on = (r: RegExp) => r.test(text), part = on(/qismi chiqqan/) ? ["Chekning bir qismi chiqqan bo'lishi mumkin, qog'ozni ko'ring"] : []
+  if (on(/Ombor Pro Print|dasturi/)) return on(/to'xtatib/) ? { title: "Chop etish to'xtatib qo'yilgan", steps: ["Soat yonidagi printer belgisini o'ng tugma bilan bosing", "«Chop etishni to'xtatib turish» yonidagi belgini olib tashlang"] }
+    : { title: 'Printer dasturi javob bermayapti', steps: ['Kompyuterda «Ombor Pro Print» dasturini oching', "Ochilmasa, kompyuterni qayta yoqing: dastur o'zi yonadi"] }
+  if (on(/qotib/)) return { title: 'Printer javob bermayapti', steps: ["Printerni tugmasidan o'chiring", "USB simini sug'urib, 10 soniya kuting", 'Simni qayta ulab, printerni yoqing', ...part] }
+  if (on(/og'oz tugagan/)) return { title: "Qog'oz tugagan", steps: ["Printer qopqog'ini oching", "Yangi qog'oz soling, uchi tashqarida qolsin", "Qopqog'ini chiqillaguncha yoping", ...part] }
+  if (on(/opqog'i ochiq/)) return { title: "Printer qopqog'i ochiq", steps: ["Qopqog'ini chiqillaguncha yoping", ...part] }
+  if (on(/tiqilib/)) return { title: "Qog'oz tiqilib qolgan", steps: ["Printerni o'chirib, qopqog'ini oching", "Tiqilgan qog'ozni sekin tortib oling", "Qog'ozni tekis solib, qayta yoqing", ...part] }
+  if (on(/lenta/)) return { title: "Bo'yoq lentasi tugagan", steps: ["Yangi lenta soling yoki issiq qog'ozga (lentasiz) o'ting"] }
+  if (on(/topilmadi|ulanmagan|aloqa/)) return { title: 'Printer ulanmagan', steps: ["Printer yoqilganini, chirog'i yonib turganini tekshiring", 'USB simi ikki tomonida ham mahkam turganini tekshiring', 'Simni kompyuterning boshqa teshigiga ulab ko\'ring', ...part] }
+  if (on(/to'xtatib/)) return { title: "Printer to'xtatib qo'yilgan", steps: ["Windows'da printer oynasini ochib, chop etishni davom ettiring"] }
+  return { title: text.split('. ')[0].replace(/\.$/, ''), steps: ["Printerni o'chirib, 10 soniyadan keyin yoqing", 'Keyin qayta chiqaring', ...part] }
+}
 
 export const dotsPerMm = (dpi: number) => (dpi === 203 ? 8 : dpi / 25.4)
 

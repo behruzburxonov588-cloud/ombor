@@ -2,7 +2,7 @@
 // Brauzerning o'z chop etish oynasi faqat foydalanuvchi ataylab tanlaganda ishlatiladi.
 import { labelPrefs } from './label'
 import { agentState, paired, refreshAgent, sendJob, type JobBody } from './agent'
-import { dotsPerMm, getProfile, printerFor, type PrintKind, type Profile } from './printer'
+import { dotsPerMm, getProfile, viaLabel, type PrintKind, type Profile } from './printer'
 import { toPng } from './raster'
 
 export { getProfile } from './printer'
@@ -10,11 +10,12 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const MM = 96 / 25.4
 
 // ---------- Holat (ekrandagi xabar uchun) ----------
-export type PrintNote =
+/** id: bitta ish (qayta chiqarilsa ham o'sha raqam); quiet: sinov, natijasi sahifaning o'zida ko'rinadi */
+export type PrintNote = { id: number; quiet?: PrintKind } & (
   | { t: 'busy'; kind: PrintKind; n: number }
   | { t: 'sent'; kind: PrintKind; warn?: string }
   /** setup: hali sozlanmagan; error: aniq chiqmadi; unknown: noma'lum */
-  | { t: 'setup' | 'error' | 'unknown'; kind: PrintKind; text: string; auto: boolean; retry: () => void; browser: () => void }
+  | { t: 'setup' | 'error' | 'unknown'; kind: PrintKind; text: string; auto: boolean; retry: () => void; browser: () => void })
 const listeners = new Set<(n: PrintNote) => void>()
 export const onPrint = (f: (n: PrintNote) => void) => { listeners.add(f); return () => { listeners.delete(f) } }
 const say = (n: PrintNote) => listeners.forEach((f) => f(n))
@@ -91,10 +92,10 @@ function toLabels(doc: Document, w: number, h: number) {
 
 // ---------- Varaqlarni tayyorlash ----------
 interface Sheet { css: string; html: string; w: number; counts?: number[]; layout?: (doc: Document) => void; sel: string; h: number | null }
+// Har bir ish o'z varag'ida tayyorlanadi: ketma-ket ikki chek yuborilsa, biri ikkinchisini buzmaydi
 function frame(s: Sheet) {
-  document.getElementById('print-frame')?.remove()
   const f = document.createElement('iframe')
-  f.id = 'print-frame'; f.title = 'Chop etish'; f.setAttribute('aria-hidden', 'true')
+  f.className = 'print-frame'; f.title = 'Chop etish'; f.setAttribute('aria-hidden', 'true')
   f.style.cssText = 'position:fixed;left:-10000px;top:0;width:420px;height:800px;border:0;visibility:hidden'
   document.body.appendChild(f)
   const doc = f.contentDocument!
@@ -102,43 +103,50 @@ function frame(s: Sheet) {
   doc.write(`<!doctype html><html lang="uz"><head><meta charset="utf-8"><title>Chop etish</title><style>*{-webkit-print-color-adjust:exact;print-color-adjust:exact}html,body{margin:0;padding:0;background:#fff}${s.css}</style></head><body>${s.html}</body></html>`)
   doc.close()
   s.layout?.(doc)
-  const els = [...doc.querySelectorAll<HTMLElement>(s.sel)]
-  const h = s.h ?? Math.ceil(els[0].getBoundingClientRect().height / MM) + 1
-  return { win: f.contentWindow!, doc, els, h }
+  return { win: f.contentWindow!, doc, els: [...doc.querySelectorAll<HTMLElement>(s.sel)], close: () => f.remove() }
 }
 async function settle(doc: Document) { await Promise.all([...doc.images].map((i) => i.decode().catch(() => {}))) }
 
 /** Tayyor varaqlar (sinov va ko'rish uchun ham ishlatiladi) */
 export async function renderSheet(s: Sheet, p: Profile) {
-  const first = frame(s); await settle(first.doc)
-  const h = s.h ?? Math.ceil(first.els[0].getBoundingClientRect().height / MM) + 1
-  const pages: { png: string; n: number }[] = []
-  for (let i = 0; i < first.els.length; i++) pages.push({ png: await toPng(first.els[i], s.css, s.w, h, dotsPerMm(p.dpi), [105, 135, 165, 190, 212][p.density - 1] ?? 165), n: s.counts?.[i] ?? 1 })
-  return { w: s.w, h, pages }
+  const first = frame(s)
+  try {
+    await settle(first.doc)
+    const h = s.h ?? Math.ceil(first.els[0].getBoundingClientRect().height / MM) + 1
+    const pages: { png: string; n: number }[] = []
+    for (let i = 0; i < first.els.length; i++) pages.push({ png: await toPng(first.els[i], s.css, s.w, h, dotsPerMm(p.dpi), [105, 135, 165, 190, 212][p.density - 1] ?? 165), n: s.counts?.[i] ?? 1 })
+    return { w: s.w, h, pages }
+  } finally { first.close() }
 }
 
-function browserPrint(s: Sheet) {
+async function browserPrint(s: Sheet) {
   const copies = s.counts
-  const { win, doc, els, h } = frame(s)
+  const { win, doc, els, close } = frame(s)
+  await settle(doc) // do'kon belgisi yuklanmasdan o'lchansa, chek oxiri kesilib qoladi
+  const h = s.h ?? Math.ceil(els[0].getBoundingClientRect().height / MM) + 1
   if (copies) els.forEach((el, i) => { for (let k = 1; k < copies[i]; k++) el.after(el.cloneNode(true)) })
   const st = doc.createElement('style'); st.textContent = `@page{size:${s.w}mm ${s.h ?? Math.max(h + 3, s.w + 1)}mm;margin:0}`; doc.head.appendChild(st)
-  setTimeout(() => { win.focus(); win.print() }, 60)
+  win.addEventListener('afterprint', () => setTimeout(close, 1000)); setTimeout(() => { win.focus(); win.print() }, 60)
 }
 
 // ---------- Yuborish ----------
 const running = new Set<string>()
-interface Opts { auto?: boolean; profile?: Profile; title: string }
+let seq = 0
+interface Opts { auto?: boolean; profile?: Profile; title: string; quiet?: PrintKind; id?: number }
 async function submit(kind: PrintKind, s: Sheet, o: Opts): Promise<boolean> {
   const dup = kind + s.html + (s.counts ?? '')
   if (running.has(dup)) return false // ikki marta tez bosilsa ham bitta chiqadi
   running.add(dup)
-  const auto = !!o.auto, again = () => { void submit(kind, s, { ...o, auto: false }) }, browser = () => browserPrint(s)
-  const fail = (t: 'setup' | 'error' | 'unknown', text: string) => { say({ t, kind, text, auto, retry: again, browser }); return false }
+  const auto = !!o.auto, id = o.id ?? ++seq, tag = { id, quiet: o.quiet }, again = () => { void submit(kind, s, { ...o, id, auto: false }) }, browser = () => { void browserPrint(s) }
+  const fail = (t: 'setup' | 'error' | 'unknown', text: string) => { say({ ...tag, t, kind, text, auto, retry: again, browser }); return false }
   try {
-    const p = o.profile ?? getProfile(printerFor(kind))
-    if (!paired() || !p.printer) return fail('setup', 'Printer tanlanmagan')
-    say({ t: 'busy', kind, n: s.counts?.reduce((a, b) => a + b, 0) ?? 1 })
-    const [a, r] = await Promise.all([refreshAgent(), renderSheet(s, p)])
+    const p = o.profile ?? getProfile(kind)
+    if (!paired() || !p.printer) return fail('setup', 'Printer hali sozlanmagan')
+    say({ ...tag, t: 'busy', kind, n: s.counts?.reduce((a, b) => a + b, 0) ?? 1 })
+    const [a0, r] = await Promise.all([refreshAgent(), renderSheet(s, p)])
+    // Xato endigina tuzatilgan bo'lishi mumkin (qog'oz solindi): dastur eski holatni 3 soniya eslab turadi, yana bir so'raymiz
+    const old = a0.printers.find((x) => x.name === p.printer)
+    const a = !auto && old?.state === 'error' ? (await new Promise((f) => setTimeout(f, 3200)), await refreshAgent()) : a0
     const write = (state: PrintLog['state'], text: string) => logIt({ at: new Date().toISOString(), kind, title: o.title, printer: p.printer, state, text })
     if (a.link === 'unpaired') return fail('setup', 'Printer dasturi bilan ulanish kerak')
     if (a.link !== 'on') { write('error', "Printer bilan aloqa o'rnatilmadi"); return fail('error', "Printer bilan aloqa o'rnatilmadi. Ombor Pro Print dasturi ishlab turganini tekshiring.") }
@@ -151,11 +159,11 @@ async function submit(kind: PrintKind, s: Sheet, o: Opts): Promise<boolean> {
     const x = await sendJob(crypto.randomUUID(), body)
     write(x.state, x.warn ?? x.text)
     if (x.state !== 'sent') return fail(x.state, x.text)
-    say({ t: 'sent', kind, warn: x.warn })
+    say({ ...tag, t: 'sent', kind, warn: x.warn })
     // Printer keyin to'xtab qolsa (qog'oz tugasa), buni ham aytamiz
     setTimeout(async () => {
       const d = (await refreshAgent()).printers.find((q) => q.name === p.printer)
-      if (d && (d.state === 'error' || d.state === 'offline')) say({ t: 'sent', kind, warn: `${d.message}. Ish navbatda turibdi, tuzatsangiz o'zi chiqadi.` })
+      if (d && (d.state === 'error' || d.state === 'offline')) say({ ...tag, t: 'sent', kind, warn: `${d.message}. Ish navbatda turibdi, tuzatsangiz o'zi chiqadi.` })
     }, 2500)
     return true
   } catch (e) {
@@ -172,12 +180,12 @@ function receiptSheet(inner: string, p: Profile): { kind: PrintKind; sheet: Shee
 }
 
 /** Chek, to'lov cheki, Z-hisobot */
-export function printReceipt(inner: string, title = 'Chek', o: { auto?: boolean; profile?: Profile } = {}) {
-  const x = receiptSheet(inner, o.profile ?? getProfile('chek'))
-  return submit(x.kind, x.sheet, { title, auto: o.auto, profile: x.kind === 'chek' ? o.profile : undefined })
+export function printReceipt(inner: string, title = 'Chek', o: { auto?: boolean; profile?: Profile; quiet?: PrintKind } = {}) {
+  const p = o.profile ?? getProfile('chek'), x = receiptSheet(inner, p)
+  return submit(x.kind, x.sheet, { title, auto: o.auto, quiet: o.quiet, profile: x.kind === 'chek' ? p : viaLabel(p) })
 }
-export function printLabelPages(css: string, pages: { html: string; n: number }[], w: number, h: number, title: string, profile?: Profile) {
-  return submit('etiketka', { css: css + '.etk{break-after:page;page-break-after:always}.etk:last-child{break-after:auto;page-break-after:auto}', html: pages.map((x) => x.html).join(''), counts: pages.map((x) => x.n), w, h, sel: '.etk' }, { title, profile })
+export function printLabelPages(css: string, pages: { html: string; n: number }[], w: number, h: number, title: string, profile?: Profile, quiet?: PrintKind) {
+  return submit('etiketka', { css: css + '.etk{break-after:page;page-break-after:always}.etk:last-child{break-after:auto;page-break-after:auto}', html: pages.map((x) => x.html).join(''), counts: pages.map((x) => x.n), w, h, sel: '.etk' }, { title, profile, quiet })
 }
 
 export function testReceiptHtml(shopName: string, p: Profile) {

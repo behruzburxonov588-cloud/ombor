@@ -5,12 +5,18 @@ import { autoSetup, type PrintMode } from './printer'
 const BASE = 'http://127.0.0.1:17801'
 const TOKEN = 'ombor-print-token'
 export const AGENT_FILE = '/dastur/OmborProPrint.exe'
+/** Saytdagi dastur versiyasi (print-agent/OmborPrint.cs bilan bir xil bo'lishi kerak, sinov.mjs tekshiradi) */
+export const AGENT_VERSION = '1.2.4'
+export const isWindows = /Windows/i.test(navigator.userAgent)
+export const isOld = (v: string) => { const n = (x: string) => x.split('.').reduce((a, b) => a * 1000 + (Number(b) || 0), 0); return !!v && n(v) < n(AGENT_VERSION) }
 
 export interface AgentPrinter { name: string; driver: string; port: string; virtual: boolean; isDefault: boolean; ready: boolean; state: 'ready' | 'printing' | 'offline' | 'error'; message: string; dpi: number; jobs: number
   /** USB orqali drayversiz ishlaydi; lang: printer o'zi aytgan til */
   direct?: boolean; lang?: '' | 'escpos' | 'tspl' | 'zpl' }
-export interface AgentState { link: 'unknown' | 'off' | 'unpaired' | 'on'; version: string; paused: boolean; printers: AgentPrinter[]; test: boolean }
-let state: AgentState = { link: 'unknown', version: '', paused: false, printers: [], test: false }
+export interface AgentState { link: 'unknown' | 'off' | 'unpaired' | 'on'; version: string; paused: boolean; printers: AgentPrinter[]; test: boolean
+  /** Brauzerning o'z ruxsati: ask: hozir so'rayapti; no: rad etilgan */
+  perm: 'ok' | 'ask' | 'no' }
+let state: AgentState = { link: 'unknown', version: '', paused: false, printers: [], test: false, perm: 'ok' }
 const subs = new Set<() => void>()
 const set = (x: Partial<AgentState>) => { const n = { ...state, ...x }; if (JSON.stringify(n) !== JSON.stringify(state)) { state = n; subs.forEach((f) => f()) } }
 export const agentState = () => state
@@ -29,16 +35,26 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, ms 
   return j
 }
 
+// Chrome kompyuter ichidagi dasturga ulanishdan oldin o'zi ruxsat so'raydi
+async function browserLeave(): Promise<string> {
+  for (const name of ['loopback-network', 'local-network-access']) try { return (await navigator.permissions.query({ name: name as PermissionName })).state } catch { /* bu brauzerda yo'q */ }
+  return 'granted'
+}
+let asking: Promise<AgentState> | null = null
 /** Dastur ishlayaptimi va qanday printerlar bor */
-export async function refreshAgent(): Promise<AgentState> {
+export function refreshAgent(): Promise<AgentState> { return (asking ??= look().finally(() => { asking = null })) }
+async function look(): Promise<AgentState> {
+  if (!isWindows) { set({ link: 'off', printers: [] }); return state } // telefonda dastur yo'q, behuda so'ramaymiz
+  const leave = await browserLeave(), slow = leave === 'prompt' ? window.setTimeout(() => set({ perm: 'ask' }), 1200) : 0
   try {
-    const s = await call<{ app: string; version: string; paired: boolean; paused: boolean }>('GET', '/status', undefined, 4000)
+    const s = await call<{ app: string; version: string; paired: boolean; paused: boolean }>('GET', '/status', undefined, leave === 'prompt' ? 60000 : 4000)
+    set({ perm: 'ok' })
     if (s.app !== 'ombor-print') throw new NoAgent()
     if (!s.paired) { set({ link: 'unpaired', version: s.version, printers: [] }); return state }
     const p = await call<{ printers: AgentPrinter[]; test: boolean }>('GET', '/printers')
     autoSetup(p.printers)
     set({ link: 'on', version: s.version, paused: s.paused, printers: p.printers, test: p.test })
-  } catch { set({ link: 'off', printers: [] }) }
+  } catch { set({ link: 'off', printers: [], perm: (await browserLeave()) === 'denied' ? 'no' : 'ok' }) } finally { window.clearTimeout(slow) }
   return state
 }
 
@@ -46,6 +62,7 @@ export async function refreshAgent(): Promise<AgentState> {
 export async function pairAgent() {
   const r = await call<{ token: string }>('POST', '/pair', {}, 130000)
   localStorage.setItem(TOKEN, r.token)
+  await asking // eski kalit bilan ketgan so'rov tugasin
   return refreshAgent()
 }
 

@@ -27,6 +27,7 @@ const start = async () => { const p = spawn(exe, ['--test', dir, '--port', Strin
 let p = await start()
 try {
   const st = await req('GET', '/status'); ok('holat', st.j.app === 'ombor-print' && !st.j.paired, 'v' + st.j.version)
+  ok('saytdagi versiya raqami bir xil', readFileSync(join(import.meta.dirname, '../src/lib/agent.ts'), 'utf8').includes(`AGENT_VERSION = '${st.j.version}'`))
   ok("ruxsatsiz printerlar ko'rinmaydi", (await req('GET', '/printers')).s === 401)
   ok('ruxsatsiz chop etilmaydi', (await req('POST', '/print', { body: {} })).s === 401)
   ok('begona host (DNS aldash) rad', (await req('GET', '/status', { host: 'evil.com:' + port })).s === 403)

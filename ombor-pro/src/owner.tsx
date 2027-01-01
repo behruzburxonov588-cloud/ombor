@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom'
 import '@fontsource-variable/inter'
 import './styles.css'
 import './ui.css'
+import './uy.css'
 import { applyTheme } from './lib/theme'
 applyTheme()
 import { App } from './App'

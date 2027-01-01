@@ -165,13 +165,8 @@ h1 { letter-spacing: -.022em; text-wrap: balance } h2 { text-wrap: balance }
 @media (max-width: 860px) { .hm-q { grid-template-columns: repeat(3, 1fr); gap: 10px } .hm-2 { grid-template-columns: minmax(0, 1fr) } .hm-r { padding: 11px 16px } .hm-st { gap: 10px } }
 
 /* ---------- Grafik ---------- */
-.ch { margin: 0 } .ch-none { padding: 40px 10px; text-align: center; color: var(--muted) }
-.ch-p { position: relative; margin-left: 62px } .ch-g { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line-soft) } .ch-g.z { border-color: var(--line2) } .ch-g span { position: absolute; right: calc(100% + 8px); top: -9px; font-size: 12px; color: var(--muted); white-space: nowrap }
-.ch-bars { position: absolute; inset: 0; display: flex } .ch-bars button { position: relative; flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: none; cursor: default } .ch-bars button.on { background: color-mix(in srgb, var(--c1) 9%, transparent) } .ch-bars button:focus-visible { outline-offset: -2px }
-.ch-bars i { position: absolute; left: max(1px, 18%); right: max(1px, 18%); max-width: 28px; margin: 0 auto; background: var(--c1); border-radius: 4px 4px 0 0; transform-origin: bottom; animation: grow .6s var(--ease) } .ch-bars i.neg { background: var(--red); border-radius: 0 0 4px 4px; transform-origin: top }
+.ch-none { padding: 40px 10px; text-align: center; color: var(--muted) }
 @keyframes grow { from { transform: scaleY(0) } }
-.ch-x { display: flex; margin: 8px 0 0 62px; font-size: 12px; color: var(--muted) } .ch-x span { flex: 1; min-width: 0; text-align: center; white-space: nowrap; display: grid; justify-content: center }
-.ch-tip { position: absolute; top: -8px; transform: translateX(-50%); background: var(--nav); color: #fff; padding: 8px 12px; border-radius: 10px; pointer-events: none; display: grid; gap: 1px; white-space: nowrap; box-shadow: var(--sh2); z-index: 3 } .ch-tip small { font-size: 12px; color: #C3C8D2 } .ch-tip b { font-size: 14.5px }
 .shr-b { display: flex; gap: 2px; height: 14px } .shr-b i { border-radius: 4px; min-width: 4px } .shr i.a { background: var(--c1) } .shr i.b { background: var(--c2) } .shr i.c { background: var(--c3) }
 .shr ul { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 2px } .shr li { display: flex; align-items: center; gap: 10px; padding: 9px 0; font-size: 14.5px } .shr li + li { border-top: 1px solid var(--line-soft) } .shr li i { width: 10px; height: 10px; border-radius: 3px } .shr li span { flex: 1 } .shr li small { width: 42px; text-align: right; color: var(--muted) }
 .rp-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 16px } @media (max-width: 1100px) { .rp-2 { grid-template-columns: minmax(0, 1fr) } }
@@ -490,7 +485,7 @@ body:has(.pr-pill) .toasts { top: 74px } @media (max-width: 860px) { .toasts { t
 .ph-pk { display: flex; flex-direction: column; align-items: center; gap: 6px } .s2-row .ph-pk { flex-direction: row; gap: 14px }
 .tile .nm, .on-go b, .cg-c b, .pr-c b { text-wrap: balance } .card:has(> div > .ac-d:first-child) { overflow: clip } .dbt-n small { white-space: nowrap }
 .tabs:has(> .on)::before { transition: left .28s var(--ease), right .28s var(--ease), top .28s var(--ease), bottom .28s var(--ease) !important }
-@media (max-width: 640px) { .ch-x .x2 { visibility: hidden } .ch-x span { overflow: visible } .sn-lg { display: none } .sn-sm { display: inline } .rp-nav > a { padding-left: 7px !important; padding-right: 7px !important } }
+@media (max-width: 640px) { .sn-lg { display: none } .sn-sm { display: inline } .rp-nav > a { padding-left: 7px !important; padding-right: 7px !important } }
 @media (max-width: 640px) { .toolbar:has(> .rc-day) { grid-template-columns: auto auto minmax(0, 1fr) !important } .toolbar:has(> .rc-day) > .grow { grid-column: 1 / -1 !important } .toolbar:has(> .rc-day) > .rc-day { grid-column: auto !important } .toolbar:has(> .rc-day) > .rc-day * { max-width: 100% } }
 .pk-pop { scroll-margin: 90px 0 }
 /* Tovar oynasi: hammasi bir ko'rinishda sig'sin */
